@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luk-Scanner live</title>
+<!--WEB-->
+<style>
+/*FONTS*/
+:root{color-scheme:light dark;--navy:light-dark(#0b1f4b,#0a1a3f);--navy2:light-dark(#13295c,#11244f);--line2:rgba(255,255,255,.16);--mut2:#b4c1e0;
+--bg:light-dark(#fff,#070f26);--panel:light-dark(#f1f4fb,#0e1a3a);--ink:light-dark(#0b1433,#eef2ff);--mut:light-dark(#4d5878,#a4b0cf);--line:light-dark(#d5dbea,#24335e);
+--win:light-dark(#1d5fd1,#4f9dff);--loss:light-dark(#e0115f,#ff3d84);--up:#4f9dff;--down:#ff3d84;--e21:#00a98f}
+@supports not (color:light-dark(#000,#fff)){:root{color-scheme:light;--navy:#0b1f4b;--navy2:#13295c;--bg:#fff;--panel:#f1f4fb;--ink:#0b1433;--mut:#4d5878;--line:#d5dbea;--win:#1d5fd1;--loss:#e0115f}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:20px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Red Hat Display",system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4vw,44px);font-weight:800}h2{font-size:clamp(27px,3.4vw,42px);font-weight:800}h3{font-size:19px;font-weight:700}
+p{margin:0;max-width:68ch}a{color:inherit;text-underline-offset:3px}
+.band{padding:clamp(28px,4.5vw,68px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+.nav{background:var(--navy);color:#fff}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}:focus-visible{outline:3px solid #ffc93c;outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.mut{color:var(--mut)}.nav .mut{color:var(--mut2)}
+/* Kopf */
+.head{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between;margin-bottom:22px}
+.head p{color:var(--mut2);margin-top:10px}
+.stat{display:grid;gap:2px;font-size:14px;color:var(--mut2)}.stat b{color:#fff;font-size:16px;display:flex;align-items:center;gap:9px}
+.dot{width:10px;height:10px;border-radius:50%;background:#8593b8;flex:none}.dot.on{background:#fff;animation:pul 1.8s infinite}
+@keyframes pul{0%{box-shadow:0 0 0 0 rgba(255,255,255,.6)}100%{box-shadow:0 0 0 12px rgba(255,255,255,0)}}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:none;padding:0 15px;min-height:44px}.seg button[aria-pressed=true]{background:#fff;color:#0b1f4b;font-weight:700}
+section:not(.nav) .seg{border-color:var(--line)}section:not(.nav) .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn{border:1px solid var(--line2);background:none;border-radius:10px;min-height:44px;padding:0 16px}.btn:hover{background:rgba(255,255,255,.09)}
+section:not(.nav) .btn{border-color:var(--line)}section:not(.nav) .btn:hover{background:var(--panel)}
+.btn[aria-pressed=true]{background:#fff;color:#0b1f4b;font-weight:700}
+.field{background:var(--navy2);border:1px solid var(--line2);border-radius:10px;min-height:44px;padding:0 12px;font-size:16px}
+.field::placeholder{color:var(--mut2)}
+.fm{display:flex;gap:8px;margin:0}section:not(.nav) .field{background:var(--bg);border-color:var(--line);color:var(--ink)}.seg button:disabled{opacity:.4;cursor:default}
+.cq{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:10px;font-size:15px}.cq:empty{display:none}.cq b{font-size:17px}.chk .sub{grid-column:1/-1;display:block;font-size:14px;color:var(--mut2);border-top:1px solid var(--line2);padding-top:12px}
+#nojs{background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;margin-bottom:26px;max-width:860px}#nojs b,#nojs span{display:block}.js #nojs{display:none}
+html:not(.js) :is(.bar,.acct,.ask,.ctl,.chart,#kd,#mgo,.stat .dot){display:none!important}
+#hint{display:flex;gap:8px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:none;border:1px solid var(--line2);border-radius:12px;padding:10px 16px;margin:0 0 14px}#hint[hidden]{display:none}#hint span{flex:1 1 230px}
+#am{max-width:none;margin:0 0 14px;color:#fff;font-weight:500}#am:empty{display:none}
+.lw{display:flex;flex-direction:column}.lh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 6px 8px;min-height:32px}.lh button{border:0;background:none;color:var(--mut2);text-decoration:underline;text-underline-offset:3px;padding:4px;font-size:14px}
+.work{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);gap:18px;align-items:stretch}
+.list{background:var(--navy2);border-radius:16px;overflow:auto;flex:1 1 0px;min-height:0;padding:6px}html:not(.js) .list{flex:none}html:not(.js) .work{align-items:start}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;background:none;border:0;border-radius:11px;padding:9px 12px;color:#fff}
+.row:hover{background:rgba(255,255,255,.07)}.row[aria-current=true]{background:rgba(255,255,255,.15)}
+.row b{font-size:17px}.row .px{text-align:right;font-variant-numeric:tabular-nums}.row .chg{font-size:14px;color:var(--mut2)}
+.dots{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--mut2)}
+.dots i{width:9px;height:9px;border-radius:50%;border:1.5px solid #8494bf;transition:background .35s,transform .35s}.dots i.y{background:#fff;border-color:#fff;transform:scale(1.12)}
+.chip{font-size:13px;border-radius:99px;padding:1px 10px;border:1px solid var(--line2);color:var(--mut2);white-space:nowrap;justify-self:end}
+.chip.sig{background:#fff;color:#0b1f4b;font-weight:700;animation:pop .5s}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.15)}}
+.fl{animation:fl .8s}@keyframes fl{0%{background:rgba(255,255,255,.38)}}
+.px span{border-radius:5px;padding:0 3px}
+.det{background:var(--navy2);border-radius:16px;padding:clamp(14px,2vw,24px);display:grid;gap:16px;align-content:start}
+.dh{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+.dh .big{font-size:clamp(30px,4vw,46px);font-weight:800}
+.chart{position:relative}.chart svg{display:block;width:100%;height:clamp(250px,33vw,350px);overflow:visible;touch-action:pan-y}
+svg text{font:13px "Red Hat Text",system-ui,sans-serif}
+.tip{position:absolute;pointer-events:none;background:#fff;color:#0b1433;border-radius:9px;padding:7px 11px;font-size:13px;line-height:1.4;box-shadow:0 6px 22px rgba(0,0,0,.3);opacity:0;transition:opacity .15s;white-space:nowrap;z-index:3;font-variant-numeric:tabular-nums}
+.cs>g{transform-box:fill-box;transform-origin:center;animation:cs .5s both}@keyframes cs{from{transform:scaleY(0);opacity:0}}
+.ver{display:grid;gap:4px}.ver b{font-family:"Red Hat Display",system-ui,sans-serif;font-size:22px;line-height:1.2}
+.chk{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 26px}
+.chk li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;line-height:1.35}.chk small{display:block;color:var(--mut2);font-size:14px}
+.ic{width:24px;height:24px;border-radius:50%;border:1.5px solid #8494bf;display:grid;place-items:center;font-size:14px;font-weight:700;color:var(--mut2)}
+.ic.y{background:#fff;color:#0b1f4b;border-color:#fff}.ic.o{border-style:dotted}
+.plan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;border-top:1px solid var(--line2);padding-top:16px}
+.plan div span,.kpi span{display:block;font-size:14px;color:var(--mut)}.nav .plan div span{color:var(--mut2)}.plan b{font-size:20px;font-variant-numeric:tabular-nums}
+.plan p{grid-column:1/-1;font-size:14px;color:var(--mut2)}
+.acct{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px}.acct input{width:120px}
+.ask{display:flex;gap:8px;border-top:1px solid var(--line2);padding-top:16px}.ask input{flex:1}
+.note{font-size:14px;color:var(--mut2);margin-top:14px;max-width:95ch}
+#toast{position:fixed;right:16px;bottom:16px;max-width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;box-shadow:0 12px 40px rgba(0,0,0,.4);transform:translateY(40px);opacity:0;visibility:hidden;transition:transform .45s cubic-bezier(.2,1.2,.4,1),opacity .3s,visibility .45s;z-index:9}#toast.on{transform:none;opacity:1;visibility:visible}
+/* Abschnitte */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 48px;align-items:start}
+.lead{margin-top:12px;font-size:17px;color:var(--mut)}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 22px;margin:26px 0 16px}.kpi b{display:block;font:800 clamp(26px,3.4vw,42px)/1.1 "Red Hat Display",system-ui,sans-serif}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:end;margin-top:24px}.ctl label,.ctl .g{display:grid;gap:6px;font-size:14px;color:var(--mut)}
+.ctl label b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--win);width:170px;height:28px}
+.pl svg{display:block;width:100%;height:340px;overflow:visible}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--mut);font-size:14px}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}
+.scroll{overflow-x:auto}details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+.alt{background:var(--panel)}
+.bars{display:grid;gap:9px;margin-top:8px}.bars div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center;font-size:14px}
+.bars i{display:flex;align-items:center;gap:9px;font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap}.bars i::before{content:"";height:20px;width:calc((100% - 82px)*var(--w));background:var(--win);border-radius:0 4px 4px 0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.js .bars.pre i::before{width:0}.bars .hot i::before{background:var(--loss)}.bars .hot{font-weight:700}
+.fc{display:grid;gap:0;margin-top:26px}.fc article{display:grid;grid-template-columns:190px minmax(0,1fr) minmax(0,1.35fr);gap:8px 28px;padding:18px 0;border-top:1px solid var(--line)}
+.tag{display:flex;gap:9px;align-items:start;font-weight:700}.tag svg{width:22px;height:22px;flex:none;margin-top:1px}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 36px;margin-top:28px}.rules p{margin-top:8px}.rules q{display:block;margin-top:10px;color:var(--mut);font-size:15px}
+.rules a{font-size:14px;display:inline-block;margin-top:6px}
+.src{columns:2;column-gap:44px;padding-left:20px;margin:18px 0 0;font-size:15px}.src li{margin-bottom:9px;break-inside:avoid}
+.fc h3{line-height:1.3}
+.gh{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 10px 6px;font-size:16px}.gh button{border:0;background:none;color:var(--mut2);text-decoration:underline;text-underline-offset:3px;min-height:36px;font-size:14px}html:not(.js) .gh button{display:none}
+@media(max-width:900px){.work,.two{grid-template-columns:minmax(0,1fr)}.list{flex:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px}.row{padding:7px 10px;align-content:center}.row .nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.row .dots i,.row .chip:not(.sig),.row:has(.sig) .dots{display:none}.row .px{grid-column:2;grid-row:1/3}.row .px .chg{display:block;line-height:1.3}.row .chip{grid-column:1;grid-row:2;justify-self:start;align-self:center}.rules{grid-template-columns:repeat(2,minmax(0,1fr))}.fc article{grid-template-columns:minmax(0,1fr)}.src{columns:1}}
+@media(max-width:600px){#prof{display:flex;width:100%}#prof button{flex:1 1 auto;padding:0 6px;font-size:clamp(13px,3.9vw,16px);white-space:nowrap}#scanner{padding-top:22px}#scanner h1{font-size:27px}.js .head p{display:none}.head{margin-bottom:16px}#add{width:100%}#add .field{flex:1}.chk,.rules{grid-template-columns:minmax(0,1fr)}.plan,.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.bars div{grid-template-columns:84px minmax(0,1fr)}.ask{flex-wrap:wrap}.ask input{flex:1 1 100%}td,th{padding:8px 6px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+<script>document.documentElement.classList.add('js');addEventListener('error',function(e){var b=document.getElementById('nojs');if(b&&e.message){b.style.display='block';b.firstElementChild.textContent='Die Seite ist auf einen Fehler gestoßen: '+e.message}})</script>
+</head>
+<body>
+<section class="band nav" id="scanner"><div class="in">
+  <div id="nojs" role="note"><b>Diese Vorschau führt keine Skripte aus. Deshalb siehst du nur den gespeicherten Stand.</b><span>Livekurse, Hinzufügen und Alarm laufen erst im Browser: Datei am Computer speichern und per Doppelklick mit Chrome, Edge, Firefox oder Safari öffnen.</span></div>
+  <div class="head">
+    <div><h1>Martin Luks Rücksetzer-Regel, live geprüft</h1><p>Der Scanner prüft jede Aktie laufend auf dieselben Bedingungen wie die App aus dem Beitrag. Entscheiden musst du selbst: Er gibt keine Order auf.</p></div>
+    <div class="stat" role="status"><b><span class="dot" id="dot"></span><span id="feed">Verbinde …</span></b><span id="sess"></span></div>
+  </div>
+  <div class="bar">
+    <div class="seg" id="side" role="group" aria-label="Richtung"><button data-v="1">Kaufen (Long)</button><button data-v="-1">Leerverkauf (Short)</button></div>
+    <div class="seg" id="prof" role="group" aria-label="Regelwerk"><button data-v="post">Wie im Beitrag</button><button data-v="luk">Strenger, wie Luk</button><button data-v="ay">AY-Regeln</button></div>
+    <div class="fm" id="add"><input class="field" id="tick" list="tl" placeholder="Kürzel oder Name" aria-label="Aktie hinzufügen, Kürzel oder Name" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" size="16" maxlength="30"><datalist id="tl"></datalist><button type="button" class="btn" id="addb">Hinzufügen</button></div>
+    <button class="btn" id="alarm" aria-pressed="false">Alarm aus</button>
+  </div>
+  <p id="am" role="status"></p>
+  <div class="work">
+    <div class="lw"><div class="lh"><b id="ln"></b><button type="button" id="rs" hidden>Zurücksetzen</button></div><div class="list" id="list" role="group" aria-label="Beobachtungsliste"></div></div>
+    <div class="det" id="det">
+      <div class="dh"><div><h2 id="dn" style="font-size:22px"></h2><div class="big num"><span id="dp"></span> <span id="dc" class="mut" style="display:inline-block;font-size:18px;font-weight:700"></span></div><div class="cq" id="cq"></div></div>
+        <div class="bar" style="margin:0"><div class="seg" id="mode" role="group" aria-label="Zeitraum"><button data-v="d">Tage</button><button data-v="m">15 Minuten</button></div><button class="btn" id="rm">Entfernen</button></div></div>
+      <div class="chart"><svg id="ch" role="img" aria-label="Kerzenchart"></svg><div class="tip" id="ct"></div></div>
+      <div class="ver" aria-live="polite"><b id="vt"></b><span class="mut" id="vs"></span></div>
+      <ul class="chk" id="ck"></ul>
+      <div class="plan" id="plan"></div>
+      <div class="acct"><label>Konto in <span id="cu">$</span> <input class="field num" id="acct" inputmode="numeric"></label><label>Risiko pro Trade <select class="field" id="risk"><option value="0.3">0,3 % (Luk 2026)</option><option value="0.5">0,5 % (Luk 2025)</option><option value="1">1 % (Luks Ausnahme)</option></select></label></div>
+      <div class="ask" id="ask"><input class="field" id="q" aria-label="Frage an Claude" placeholder="Was spricht hier gegen den Einstieg?"><button type="button" class="btn" id="askb">Claude fragen</button></div>
+    </div>
+  </div>
+  <div id="hint" hidden style="margin:18px 0 0"><span>Als App ablegen: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. So bleibt deine Liste erhalten und Mitteilungen werden möglich.</span><button type="button" class="btn" id="hx">Verstanden</button></div>
+  <p class="note" id="srcnote">Livekurse: Aktien-Perpetuals auf Hyperliquid, rund um die Uhr, ohne Anmeldung. Sie bilden die Börsenkurse nach. In meiner Stichprobe (5 Aktien, je rund 360 Viertelstunden im Dezember) lag die mittlere Abweichung zum Börsenkurs zwischen 0,03 und 0,18 %. Vor einer echten Order zählt der Kurs deines Brokers.</p>
+  <details class="note" id="kd"><summary>Aktie nicht dabei? Eigenen Datenschlüssel nutzen</summary><p>Hyperliquid führt gut 150 Werte: Aktien, Indizes und Rohstoffe. Für andere US-Aktien kannst du einen kostenlosen Schlüssel von <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener">Twelve Data</a> eintragen. Er bleibt in diesem Browser und geht nur an Twelve Data.</p><div class="fm" id="kf" style="margin:12px 0"><input class="field" id="key" type="password" placeholder="Schlüssel" aria-label="Twelve-Data-Schlüssel" autocomplete="off"><button type="button" class="btn" id="kfb">Speichern</button></div></details>
+</div></section>
+
+<section class="band" id="ruecktest"><div class="in">
+  <div class="two"><h2 id="bh"></h2><p class="lead" style="margin:0">Der Beitrag nennt 20 Signale, 14 Verluste und unter dem Strich etwa null. Aktienliste und genaue Regeln nennt er nicht. Ich habe die beschriebenen Bedingungen auf 20 Aktien nachgebaut und mit echten 15-Minuten-Kursen ab dem 1. Oktober durchgespielt. Umschalten kannst du auf den langen Zeitraum seit Mai 2024, auf 14 weitere Aktien und auf frühere Verkäufe. 1 R ist der Betrag, den ein Trade bis zum Stop riskiert.</p></div>
+  <div class="ctl">
+    <div class="g">Zeitraum<div class="seg" id="bt1"><button data-v="q">Seit Oktober</button><button data-v="l">Seit Mai 2024</button></div></div>
+    <div class="g">Aktien<div class="seg" id="bt2"><button data-v="20">20</button><button data-v="34">34</button></div></div>
+    <div class="g">Richtung<div class="seg" id="bs"><button data-v="1">Long</button><button data-v="-1">Short</button><button data-v="0">Beides</button></div></div>
+    <div class="g">Regelwerk<div class="seg" id="bp"><button data-v="post">Beitrag</button><button data-v="luk">Strenger</button><button data-v="ay">AY</button></div></div>
+    <div class="g">Stop<div class="seg" id="bst"><button data-v="lod">Tagestief</button><button data-v="or">15-Min-Tief</button></div></div>
+    <label>Verkauf<select class="field" id="bv"><option value="std">15 % bei 3 R, Rest nach EMA</option><option value="h1">Hälfte bei 1 R, Rest nach EMA</option><option value="r1">Alles bei 1 R</option><option value="r2">Alles bei 2 R</option><option value="p3">Alles bei +3 %</option><option value="d3">Spätestens nach 3 Tagen</option><option value="d1">Am selben Tag</option><option value="t3">2 R, spätestens 3. Tag</option><option value="ema">Kein Ziel, nur EMA-Ausstieg</option></select></label>
+    <div class="g">EMA-Ausstieg<div class="seg" id="btr"><button data-v="9">EMA 9</button><button data-v="21">EMA 21</button></div></div>
+    <label><span>Stop höchstens <b id="bwv"></b> der Tagesspanne</span><input type="range" id="bw" min="0.3" max="1.5" step="0.1" value="0.5"></label>
+    <label><span>Risiko pro Trade <b id="brv"></b></span><input type="range" id="br" min="0.1" max="1" step="0.1" value="0.3"></label>
+  </div>
+  <div class="kpi" id="bk"></div>
+  <div class="chart pl"><svg id="bc" role="img" aria-label="Summe der Ergebnisse in R über die Zeit"></svg><div class="tip" id="bt"></div></div>
+  <p class="mut" style="margin-top:12px;font-size:15px" id="bn"></p>
+  <details id="btd"><summary>Alle Trades als Tabelle</summary><div class="scroll"><table><thead><tr><th>Datum</th><th>Aktie</th><th>Einstieg</th><th>Stop</th><th>Abstand</th><th>Ergebnis</th><th>Ausstieg</th></tr></thead><tbody id="bb"></tbody></table></div></details>
+</div></section>
+
+<section class="band alt" id="verluste"><div class="in">
+  <div class="two"><h2>14 Verluste bei 20 Trades sind verkraftbar, wenn die Gewinner groß genug sind</h2><p class="lead" style="margin:0" id="mlead"></p></div>
+  <div class="ctl">
+    <div class="g">Vorlage<div class="seg" id="mp"><button data-v="post">Beitrag</button><button data-v="luk">Luk 2024</button><button data-v="git">Rücktest 2016–26</button></div></div>
+    <label><span>Trefferquote <b id="mwv"></b></span><input type="range" id="mw" min="10" max="60" step="1"></label>
+    <label><span>Gewinner im Schnitt <b id="mrv"></b></span><input type="range" id="mr" min="1" max="8" step="0.1"></label>
+    <label><span>Risiko pro Trade <b id="mkv"></b></span><input type="range" id="mk" min="0.1" max="2" step="0.1"></label>
+    <button class="btn" id="mgo">Neu würfeln</button>
+  </div>
+  <div class="kpi" id="mkp"></div>
+  <div class="chart pl"><svg id="mc" role="img" aria-label="Simulierte Kontoverläufe"></svg></div>
+  <p class="mut" style="margin-top:12px;font-size:15px">Simulation, keine echten Daten: 400 zufällige Verläufe mit je 200 Trades, 60 davon gezeichnet. Verlierer kosten 1 R, Gewinner schwanken stark um ihren Mittelwert. Gebühren, Kurslücken und Fehler sind nicht enthalten.</p>
+</div></section>
+
+<section class="band" id="fakten"><div class="in">
+  <div class="two"><div><h2>Die Zahlen zu Luk stimmen. Der Weg dorthin fehlt im Beitrag.</h2><p class="lead">Ende September stand Luk 2026 bei +785,8 %, Ende Oktober bei +2.115,4 %. Den Sprung erklärt er im Interview mit Leerverkäufen, vor allem bei SanDisk. Die App aus dem Beitrag sucht nach der Beschreibung nur Käufe.</p><p class="lead" id="sl2"></p></div>
+  <div><h3>Luks Jahresstand laut Veranstalter</h3><div class="bars pre" id="lb"></div></div></div>
+  <div class="fc" id="fc"></div>
+</div></section>
+
+<section class="band alt" id="regeln"><div class="in">
+  <h2>Was Luk im neuen Interview wirklich sagt</h2>
+  <p class="lead">TraderLion, 20. Dezember 2026, 3 Stunden 40 Minuten. Grundlage ist das vollständige automatische Transkript, die Zitate sind übersetzt. Jeder Link springt an die Stelle im Video.</p>
+  <div class="rules" id="rl"></div>
+</div></section>
+
+<section class="band" id="quellen"><div class="in">
+  <div class="two"><div><h2>Grenzen und Quellen</h2><p class="lead">Keine Anlageberatung. Kurze Zeiträume und wenige Trades beweisen nichts, weder für noch gegen die Regel.</p></div>
+  <div><p>Der Rücktest nutzt heutige Börsenlieblinge, viele davon aus Luks Interview. Das schönt das Ergebnis eher. Einstieg ist der Schluss der 15-Minuten-Kerze, in der alle Bedingungen erfüllt sind, mit 0,05 % Abschlag je Ausführung. 15 % der Position gehen bei 3 R raus, der Rest beim ersten Tagesschluss jenseits der EMA. Nach Einstiegen an der EMA 21 gilt die EMA 9 erst, sobald der Kurs sie zurückerobert hat. Bei früheren Verkäufen gilt der EMA-Ausstieg zusätzlich, außer bei „2 R, spätestens 3. Tag“.</p><p style="margin-top:12px"><b>AY-Regeln:</b> Kauf nach den fünf Kriterien aus dem Beitrag. Der Stop liegt am Tagestief, darf aber bis zu einer ganzen Tagesspanne entfernt sein, höchstens 8 %. Verkauf ohne festes Ziel beim ersten Tagesschluss unter der EMA 21. Höchstens 10 % des Kontos in einer Aktie, kein Kredit. Diese Regeln stammen von Claude, nicht von Luk, und wurden im Rückblick festgelegt. „Stärker als ihr Index“ steht in jedem Regelwerk nur zur Information dabei: Entwicklung über 60 Handelstage, verglichen mit dem Nasdaq 100, sonst mit dem S&amp;P 500, bei IonQ mit dem Russell 1000 und bei TUI mit dem MDAX.</p><p style="margin-top:12px">Der Alarm klingelt nur, solange diese Seite sichtbar ist. Wechselst du am iPhone die App oder geht das Display aus, hält iOS die Seite an. Beim Zurückkehren lädt sie die fehlenden Kurse nach und meldet verpasste Signale, die noch gelten. Mitteilungen bei geschlossener App, wie im Beitrag, brauchen einen Server.</p><p style="margin-top:10px">Diese Seite hat Claude gebaut, ein KI-Modell von Anthropic. Anthropic ist hier selbst als Aktie ANT vertreten. Die Regel rechnet für ANT genau wie für alle anderen.</p></div></div>
+  <ul class="src" id="sl"></ul>
+</div></section>
+<div id="toast" role="alert"></div>
+<!--LANG--><script>/*ENGINE*/</script>
+<script>const SNAP=/*DATA*/;</script>
+<script>/*APP*/</script>
+</body></html>

@@ -1,0 +1,49 @@
+name: Seite veröffentlichen
+on:
+  push:
+    branches: [main]
+  schedule: # UTC, deckt Xetra und Wall Street ab
+    - cron: '7,22,37,52 7-21 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  pruefen: # Ohne eingeschaltete Webseite endet der Lauf hier, ohne Fehler
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      an: ${{ steps.s.outputs.an }}
+    steps:
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = "workflow" ]; then echo "an=ja" >> "$GITHUB_OUTPUT"
+          else echo "an=nein" >> "$GITHUB_OUTPUT"; echo "::notice::Noch keine Webseite. Einschalten unter Settings → Pages → Source: GitHub Actions."; fi
+  seite:
+    needs: pruefen
+    if: needs.pruefen.outputs.an == 'ja'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: p
+        uses: actions/configure-pages@v6
+      - name: Kurse für IONQ, TUI und die Indizes holen
+        run: node kurse.mjs site/kurse.json "${{ steps.p.outputs.base_url }}/kurse.json"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: d
+        uses: actions/deploy-pages@v5

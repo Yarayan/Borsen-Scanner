@@ -1,0 +1,411 @@
+{
+const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
+const nf = (x, n = 2) => (x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }).replace(/^-(?=[0,.]+$)/, '').replace('-', '−');
+const sg = (x, n = 1) => (x > 0 ? '+' : '') + nf(x, n), EXC = SNAP.x || {}, exOf = s => EXC[s] || 'US', cur = s => exOf(s) === 'DE' ? '€' : '$', usd = (x, s = S.sel) => nf(x) + ' ' + cur(s), dt = d => d.slice(8) + '.' + d.slice(5, 7) + '.';
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const NAMES = { SPCX: 'SpaceX', SNDK: 'SanDisk', MU: 'Micron', WDC: 'Western Digital', STX: 'Seagate', DELL: 'Dell', MRVL: 'Marvell', ARM: 'Arm', GLW: 'Corning', NBIS: 'Nebius', CRWV: 'CoreWeave', NVDA: 'Nvidia', AVGO: 'Broadcom', AAOI: 'Applied Optoelectronics', LITE: 'Lumentum', RKLB: 'Rocket Lab', PLTR: 'Palantir', TSLA: 'Tesla', HOOD: 'Robinhood', COIN: 'Coinbase', MSTR: 'Strategy', AAPL: 'Apple', MSFT: 'Microsoft', META: 'Meta', GOOGL: 'Alphabet', AMZN: 'Amazon', APP: 'AppLovin', INTC: 'Intel', ORCL: 'Oracle', NFLX: 'Netflix', COHR: 'Coherent',
+  AMD: 'AMD', ACN: 'Accenture', AMAT: 'Applied Materials', ASML: 'ASML', BABA: 'Alibaba', BB: 'BlackBerry', BE: 'Bloom Energy', CBRS: 'Cerebras', COST: 'Costco', CRCL: 'Circle', CRWD: 'CrowdStrike', CVX: 'Chevron', DKNG: 'DraftKings', EBAY: 'eBay', GEV: 'GE Vernova', GME: 'GameStop', HIMS: 'Hims & Hers', IBM: 'IBM', LLY: 'Eli Lilly', LRCX: 'Lam Research', MELI: 'MercadoLibre', MRNA: 'Moderna', NET: 'Cloudflare', NOK: 'Nokia', NOW: 'ServiceNow', NU: 'Nubank', PANW: 'Palo Alto Networks', QCOM: 'Qualcomm', RBLX: 'Roblox', RDDT: 'Reddit', RIVN: 'Rivian', SMCI: 'Super Micro', SNAP: 'Snap', SNOW: 'Snowflake', TSM: 'TSMC', TTWO: 'Take-Two', WULF: 'TeraWulf', ZM: 'Zoom', SPY: 'S&P 500', QQQ: 'Nasdaq 100', IONQ: 'IonQ', TUI1: 'TUI', ANT: 'Anthropic', CRDO: 'Credo' };
+const ALIAS = { google: 'GOOGL', facebook: 'META', microstrategy: 'MSTR', 'space x': 'SPCX', supermicro: 'SMCI', 'eli lilly': 'LLY', lilly: 'LLY', 'taiwan semiconductor': 'TSM', 'western': 'WDC' };
+const nm = s => NAMES[s] && NAMES[s].toUpperCase() !== s ? NAMES[s] : ''; // Name nur zeigen, wenn er mehr sagt als das Kürzel
+
+// ---------- Datensatz auspacken ----------
+const dec = (s, f = 100) => { const a = s.split(',').map(Number), o = []; let p = 0; for (let i = 0; i < a.length; i += 4) { const op = p + a[i], c = op + a[i + 3]; o.push([op / f, (Math.max(op, c) + a[i + 1]) / f, (Math.min(op, c) - a[i + 2]) / f, c / f]); p = c; } return o; };
+const times = []; SNAP.t.split(',').reduce((p, x) => { const t = p + x * 900; times.push(t); return t; }, SNAP.t0);
+const BASE = {};
+for (const s in SNAP.s) { const x = SNAP.s[s], dd = x.dd.split(' ').map(d => `20${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`); BASE[s] = { d: dec(x.d).map((r, i) => [dd[i], ...r]), m: dec(x.m).map((r, i) => [times[i], ...r]) }; }
+for (const s in SNAP.e) { const x = SNAP.e[s], dd = x.dd.split(' ').map(d => `20${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`), tt = []; x.t.split(',').reduce((p, q) => { const t = p + q * 900; tt.push(t); return t; }, x.t0); BASE[s] = { d: dec(x.d, 1000).map((r, i) => [dd[i], ...r]), m: dec(x.m, 1000).map((r, i) => [tt[i], ...r]) }; }
+// ---------- Welcher Index gehört zu welcher Aktie ----------
+const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000', MDAX: 'MDAX', DAX: 'DAX' }, HLI = { QQQ: 'XYZ100', SPY: 'SP500' }; // die ersten beiden kommen live
+const NDX = new Set('AAPL ABNB ADBE ADI ADP ADSK AEP ALAB AMAT AMD AMGN AMZN ANT APP ARM ASML AVGO AXON BKNG BKR CCEP CDNS CEG CMCSA COST CPRT CRWD CSCO CSX CTAS DASH DDOG EXC FANG FAST FER FTNT GEHC GILD GM GOOG GOOGL HLT HON HONA IDXX INTC INTU ISRG KDP KLAC KMB LIN LITE LRCX MAR MDLN MDLZ MELI META MNST MPWR MRNA MRVL MSFT MSTR MU NBIS NFLX NVDA NXPI ORLY PANW PAYX PCAR PDD PEP PLTR PYPL QCOM REGN RKLB ROP ROST SBUX SHOP SNDK SNPS SPCX STX TER TMUS TRI TSLA TTWO TXN VRTX WDAY WDC WMT XEL'.split(' ')); // Stand 21.12.2026
+const idxOf = s => FILE?.s[s]?.ix || (exOf(s) === 'DE' ? 'MDAX' : s === 'IONQ' ? 'IWB' : NDX.has(s) ? 'QQQ' : 'SPY');
+const IXS = {}; for (const k in SNAP.ix) { let p = 0; const dd = SNAP.ix[k].dd.split(' '); IXS[k] = SNAP.ix[k].c.split(',').map((v, i) => [`20${dd[i].slice(0, 2)}-${dd[i].slice(2, 4)}-${dd[i].slice(4)}`, (p += +v) / 100]); }
+const idxDays = k => HLI[k] ? calc(k)?.daily || BASE[k].d : FILE?.i?.[k] || IXS[k];
+const BTS = Object.keys(SNAP.s).filter(s => s !== 'QQQ'), MINE = ['IONQ', 'TUI1', 'NVDA', 'ANT'], STOCKS = [...MINE, ...BTS.filter(s => !MINE.includes(s))], endNy = Engine.ny(times[times.length - 1] + 900), asofDE = endNy.d.split('-').reverse().join('.') + (endNy.m < 960 ? `, ${endNy.m / 60 | 0}:${String(endNy.m % 60).padStart(2, 0)} Uhr New York` : '');
+
+// ---------- Zustand ----------
+const KEY = 'luk-scanner-1'; let S = { watch: STOCKS, mine: MINE, hide: false, side: 1, prof: 'post', sel: 'NVDA', mode: 'd', acct: 10000, risk: 0.3, alarm: false, key: '' };
+try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
+let avail, FILE = null; // Kürzel, die Hyperliquid gerade führt
+function resolve(t) { // Kürzel oder Firmenname -> Kürzel
+  const u = t.trim().replace(/^\$/, '').toUpperCase().replace(/[^A-Z0-9.]/g, ''), l = t.trim().toLowerCase(); if (!u) return ''; for (const k in HLI) if (HLI[k] === u) return k;
+  if (BASE[u] || NAMES[u] || avail?.has(cn(u))) return u; if (ALIAS[l]) return ALIAS[l];
+  const e = Object.entries(NAMES), hit = e.find(([, n]) => n.toLowerCase() === l) || (l.length > 2 && e.find(([, n]) => n.toLowerCase().startsWith(l))); return hit ? hit[0] : u;
+}
+S.watch = Array.isArray(S.watch) && S.watch.length ? [...new Set(S.watch.map(w => resolve(String(w))).filter(Boolean))] : STOCKS;
+if (S.v !== 3) { // gespeicherte Liste aus einer früheren Fassung: die vier Wunschaktien einmalig nach vorn, selbst hinzugefügte dahinter
+  const own = [...(S.mine === MINE || !Array.isArray(S.mine) ? [] : S.mine), ...S.watch.filter(s => !STOCKS.includes(s))].filter(s => S.watch.includes(s));
+  S.mine = [...new Set([...MINE, ...own])]; S.watch = [...new Set([...S.mine, ...S.watch])]; S.v = 3;
+}
+S.mine = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s)); const vis = () => S.hide ? S.watch.filter(s => S.mine.includes(s)) : S.watch;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { minAdr: 0, market: false, loose: true, stopAdr: 1, stopMax: 8, part: 0, trail: 21, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'post';
+const PN = { post: 'Wie im Beitrag', luk: 'Strenger, wie Luk', ay: 'AY-Regeln' };
+const params = () => ({ ...Engine.DEF, ...PROF[S.prof], risk: S.risk });
+const st = {}; // je Aktie: {d, m:Map, px, src, err}
+const mk = s => st[s] ??= { d: BASE[s] ? BASE[s].d : [], m: new Map((BASE[s] ? BASE[s].m.slice(-26 * 6) : []).map(b => [b[0], b])), px: null, src: BASE[s] ? 'snap' : 'load', ver: 0 };
+
+// ---------- Börsenzeiten New York ----------
+function sess(now = Date.now(), ex = 'US') {
+  const o = Engine.EX[ex].open, N = ex === 'DE' ? 'Xetra' : 'Wall Street';
+  const day = t => { const n = Engine.ny(t / 1e3, ex), e = Engine.dayEnd(n.d, ex); return { ...n, open: e > 0, end: e }; };
+  const n = day(now), left = m => m >= 60 ? `${m / 60 | 0} Std. ${m % 60} Min.` : `${m} Min.`;
+  if (n.open && n.m >= o && n.m < n.end) return { open: true, d: n.d, m: n.m, txt: `${N} offen, schließt in ${left(n.end - n.m)}` };
+  let t = now, k = n; for (let i = 0; i < 12 * 24 && !(k.open && k.m < o && (k.d !== n.d || n.m < o)); i++) { t += 36e5; k = day(t); }
+  const at = new Date(t + (o - k.m) * 6e4);
+  return { open: false, d: n.d, m: n.m, txt: N + ' geschlossen, öffnet ' + at.toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' Uhr' };
+}
+
+// ---------- Auswertung einer Aktie ----------
+function calc(s) {
+  const x = st[s]; if (!x) return null;
+  if (!x.c || x.c.ver !== x.ver) {
+    const bars = [...x.m.values()].sort((a, b) => a[0] - b[0]), days = Engine.splitDays(bars, exOf(s)), daily = Engine.mergeDaily(x.d, bars, exOf(s)), F = Engine.features(daily);
+    const last = [...days.keys()].pop(), i = daily.findIndex(q => q[0] === last);
+    x.c = { ver: x.ver, bars, days, daily, F, last, today: last ? days.get(last) : [], f: i > 0 ? F[i - 1] : F[F.length - 1] };
+  }
+  return x.c;
+}
+function market(d, de) { const F = de ? Engine.features(idxDays('MDAX').map(x => [x[0], x[1], x[1], x[1], x[1]])) : calc('QQQ')?.F; if (!F) return null; let r = null; for (const f of F) if (f.d < d) r = f; return r; }
+function judge(s, side = S.side) {
+  const c = calc(s), x = st[s]; if (!c || !c.f || c.f.n < 21) return null;
+  const P = params(), now = sess(Date.now(), exOf(s)), live = now.open && c.last === now.d && x.src !== 'snap' && (x.src !== 'file' || Date.now() / 1e3 - x.at < 3000), px = live && x.px ? x.px : undefined, m = market(c.last, exOf(s) === 'DE'), rel = Engine.rel(c.daily, c.F.indexOf(c.f), idxDays(idxOf(s))), q = Engine.check(c.f, c.today, m, side, P, px, rel?.diff);
+  return { ...q, liveNow: live, day: c.last, m, P, rel, info: { rs: !!rel && side * rel.diff > 0, trend: side * (c.f.e9 - c.f.e21) > 0, adr: c.f.adr >= 5, market: m ? side * (m.e9 - m.e21) > 0 : null } };
+}
+function explain(s, q) {
+  const L = q.side > 0, f = q.f, up = L ? 'über' : 'unter', ext = L ? 'Tief' : 'Hoch', N = need(), wait = q.live && !(q.orLvl != null && calc(s).today.length > 1);
+  const I = {
+    trend: [q.c.trend, L ? 'Aktie ist stark' : 'Aktie ist schwach', `EMA 9 bei ${usd(f.e9)}, EMA 21 bei ${usd(f.e21)}${f.n < 50 ? '' : `, EMA 50 bei ${usd(f.e50)}`}`],
+    pull: [q.c.pull, L ? 'Rücksetzer an den Durchschnitt' : 'Erholung an den Durchschnitt', q.lname ? (q.tooDeep ? (L ? 'Zu weit unter die EMA 21 gefallen' : 'Zu weit über die EMA 21 gestiegen') : `${q.lname} (${usd(q.lvl)}) wurde heute oder am Vortag berührt`) : `Weder EMA 9 noch EMA 21 berührt`],
+    reclaim: [q.lvl != null && q.c.reclaim, L ? 'Zurückerobert' : 'Abgeprallt', q.lvl != null ? `Kurs ${usd(q.price)} ${q.c.reclaim ? up : (L ? 'unter' : 'über')} ${usd(q.lvl)}` : (L ? 'Erst nach einem Rücksetzer prüfbar' : 'Erst nach einer Erholung prüfbar')],
+    orb: [wait ? undefined : q.c.orb, L ? 'Über dem Hoch der ersten 15 Minuten' : 'Unter dem Tief der ersten 15 Minuten', q.orLvl == null ? 'Noch keine Sitzung geladen' : wait ? 'Erste Viertelstunde läuft noch' : `Marke ${usd(q.orLvl)}, Kurs ${usd(q.price)}`],
+    stop: [q.c.stop, 'Stop nah genug', q.stop == null ? 'Noch kein Stop bestimmbar' : `${ext} ${usd(q.stop)}, Abstand ${nf(Math.max(0, q.width), 1)} %, erlaubt ${nf(q.maxW, 1)} %`],
+    adr: [q.info.adr, 'Aktie bewegt sich genug', `Tagesspanne im Schnitt ${nf(f.adr, 1)} %, Luk nennt 5 %`],
+    rs: [q.info.rs, L ? 'Stärker als ihr Index' : 'Schwächer als ihr Index', q.rel ? `${q.rel.young ? `Seit ${dt(q.rel.from)}` : 'In 3 Monaten'} ${sg(100 * q.rel.own)} %, ${IXN[idxOf(s)]} ${sg(100 * q.rel.idx)} %${q.rel.young ? ', noch keine 3 Monate an der Börse' : ''}${q.rel.d < f.d ? `, Stand ${dt(q.rel.d)}` : ''}` : 'Zu wenig Kurshistorie für den Vergleich'],
+    market: [!!q.info.market, 'Markt zieht mit', q.m ? `${exOf(s) === 'DE' ? 'MDAX' : 'Nasdaq 100'}: EMA 9 ${q.m.e9 > q.m.e21 ? 'über' : 'unter'} EMA 21` : 'Keine Marktdaten']
+  };
+  return [...N.map(k => [...I[k], I[k][0]]), ...Object.keys(I).filter(k => !N.includes(k)).map(k => [null, I[k][1], I[k][2], I[k][0]])]; // erst was zählt, dann nur zur Information
+}
+
+// ---------- Kopf und Liste ----------
+let conn = 'wait', lastTick = 0;
+function head() {
+  const z = sess(Date.now(), exOf(S.sel)); $('sess').textContent = z.txt;
+  $('dot').className = 'dot' + (conn === 'live' ? ' on' : '');
+  $('feed').textContent = conn === 'live' ? 'Live, ' + new Date(lastTick || Date.now()).toLocaleTimeString('de-DE') + ' Uhr' : conn === 'poll' ? 'Kurse alle 10 Sekunden' : conn === 'off' ? 'Keine Verbindung, Stand ' + asofDE : 'Verbinde …';
+}
+const need = () => S.prof === 'luk' ? ['trend', 'pull', 'reclaim', 'orb', 'stop', 'adr', 'market'] : ['trend', 'pull', 'reclaim', 'orb', 'stop'];
+const cnt = q => need(q).filter(k => q.c[k]).length;
+const pxOf = (s, q) => st[s].px ?? calc(s)?.F.at(-1)?.c ?? q?.price; // ohne Livekurs der Schlusskurs
+function chg(s, q) { const c = calc(s); if (!c || !c.F.length) return null; const x = st[s], i = c.F.findIndex(f => f.d === c.last), z = sess(Date.now(), exOf(s)), ref = z.open && c.last === z.d ? c.F[i - 1] : c.F[c.F.length - 1]; const p = x.px ?? c.F[c.F.length - 1].c, r = x.px ? ref : c.F[c.F.length - 2]; return r ? 100 * (p / r.c - 1) : null; }
+let order = [];
+const row = s => `<button class="row" data-s="${esc(s)}"><span><b>${esc(s)}</b> <span class="chg nm"></span></span><span class="px"><span class="p"></span></span><span class="dots"></span><span class="chip"></span></button>`;
+// Eigene Aktien immer oben, alle anderen darunter; in beiden Gruppen die mit den meisten erfüllten Kriterien zuerst, bei Gleichstand wie eingegeben
+function rank() {
+  const v = Object.fromEntries(S.watch.map(s => { const q = judge(s); return [s, q ? (q.signal ? 100 : 0) + cnt(q) : -1]; })), by = l => l.sort((a, b) => v[b] - v[a]);
+  return [by(S.mine.filter(s => S.watch.includes(s))), by(S.watch.filter(s => !S.mine.includes(s)))];
+}
+function sortList() {
+  const [mine, rest] = rank(), foc = document.activeElement?.closest?.('#list .row')?.dataset.s; order = [...mine, ...rest];
+  $('list').innerHTML = mine.map(row).join('') + (rest.length ? `<div class="gh"><b>${rest.length} ${rest.length === 1 ? 'Vorschlag' : 'Vorschläge'}</b><button type="button" id="hs" aria-expanded="${!S.hide}">${S.hide ? 'Einblenden' : 'Ausblenden'}</button></div>` + (S.hide ? '' : rest.map(row).join('')) : '');
+  $('ln').textContent = 'Deine Aktien'; $('rs').hidden = S.watch.length === STOCKS.length && STOCKS.every(s => S.watch.includes(s)) && S.mine.join() === MINE.join(); $('cu').textContent = cur(S.sel); rows();
+  if (foc) [...$('list').querySelectorAll('.row')].find(r => r.dataset.s === foc)?.focus({ preventScroll: true });
+}
+function rows() {
+  for (const el of $('list').querySelectorAll('.row')) {
+    const s = el.dataset.s, x = st[s], q = judge(s), n = q && need(q), k = q && cnt(q);
+    el.setAttribute('aria-current', s === S.sel); const N = el.querySelector('.nm'), z = asof(s), nt = nm(s) + (z ? (nm(s) ? ' · ' : '') + z : ''); if (N.textContent !== nt) N.textContent = nt;
+    const p = pxOf(s, q), ch = chg(s, q), t = p ? nf(p) : '…', pe = el.querySelector('.p');
+    if (pe.dataset.t !== t) { pe.innerHTML = `${t} <span class="chg">${ch == null ? '' : sg(ch) + ' %'}</span>`; if (pe.dataset.t && !calm) { pe.classList.remove('fl'); void pe.offsetWidth; pe.classList.add('fl'); } pe.dataset.t = t; }
+    const D = el.querySelector('.dots'), key = q ? n.map(c => +!!q.c[c]).join('') : 'x';
+    if (D.dataset.k !== key) { if (q && D.children.length - 1 === n.length) n.forEach((c, i) => D.children[i].className = q.c[c] ? 'y' : ''), D.lastChild.textContent = `${k} von ${n.length}`; else D.innerHTML = q ? n.map(c => `<i class="${q.c[c] ? 'y' : ''}"></i>`).join('') + `<span>${k} von ${n.length}</span>` : `<span>${x.err ? esc(x.err) : 'lädt …'}</span>`; D.dataset.k = key; }
+    const C = el.querySelector('.chip'), lab = !q ? '' : q.signal ? (q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)) : k === n.length - 1 ? 'Fast' : 'Kein Einstieg';
+    if (C.textContent !== lab) { C.textContent = lab; C.className = 'chip' + (q?.signal ? ' sig' : ''); C.hidden = !lab; }
+  }
+}
+
+// ---------- Detail ----------
+function detail(anim) {
+  const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return;
+  $('dn').textContent = s + (nm(s) ? ' · ' + nm(s) : ''); const p = pxOf(s, q), ch = chg(s, q);
+  $('dp').textContent = p ? usd(p) : '…'; $('dc').textContent = ch == null ? '' : sg(ch) + ' % zum letzten Schluss';
+  if (!q) { $('vt').textContent = x.err || 'Kurse werden geladen'; $('vs').textContent = c && c.F.length ? 'Zu kurze Kurshistorie für die Durchschnitte.' : ''; $('ck').innerHTML = $('plan').innerHTML = $('cq').innerHTML = $('cq').dataset.h = ''; $('ck').dataset.h = ''; $('ch').innerHTML = ''; return; }
+  const N = need(), cq = `<span class="dots" aria-hidden="true">${N.map(k => `<i class="${q.c[k] ? 'y' : ''}"></i>`).join('')}</span><b>${cnt(q)} von ${N.length} Kriterien erfüllt</b><span class="mut">${PN[S.prof]}</span>`; if ($('cq').dataset.h !== cq) { $('cq').innerHTML = cq; $('cq').dataset.h = cq; }
+  const E = explain(s, q), miss = E.filter(e => e[0] === false).map(e => e[1]), open = E.some(e => e[0] === undefined);
+  $('vt').textContent = (S.prof === 'ay' ? 'Die AY-Regeln würden ' : 'Die Regel würde ') + (q.signal ? 'einsteigen' : 'nicht einsteigen');
+  $('vs').textContent = (q.liveNow ? (x.src === 'file' ? `Kurs von ${asof(s)} Uhr, verzögert. ` : 'Stand jetzt. ') : x.src === 'snap' && asof(s) ? `Kein Livekurs für diese Aktie. Stand vom ${dt(q.day)} ` : `Stand der Sitzung vom ${dt(q.day)} `) + (q.signal ? 'Alle Kriterien sind erfüllt.' : miss.length ? 'Es fehlt: ' + miss.join(', ') + '.' : open ? 'Die erste Viertelstunde läuft noch.' : '') + (q.f.n < 50 ? ` Erst ${q.f.n} Handelstage Kurshistorie, die Durchschnitte sind noch unsicher.` : '');
+  const h = E.map(([ok, t, d, soft], i) => { const sub = ok === null && E[i - 1][0] !== null ? `<li class="sub">Nur zur Information, zählt bei „${PN[S.prof]}“ nicht</li>` : ''; const y = ok ?? (ok === null ? soft : undefined); return sub + `<li><span class="ic ${ok ? 'y' : ok === false ? '' : 'o'}" aria-label="${y === undefined ? 'offen' : y ? 'erfüllt' : 'nicht erfüllt'}">${y === undefined ? '…' : y ? '✓' : '×'}</span><span>${esc(t)}<small>${esc(d)}</small></span></li>`; }).join('');
+  if ($('ck').dataset.h !== h) { $('ck').innerHTML = h; $('ck').dataset.h = h; }
+  plan(q); draw(anim);
+}
+function plan(q) {
+  const L = q.side > 0, ay = S.prof === 'ay', V = L ? 'verkaufen' : 'zurückkaufen', un = L ? 'unter' : 'über';
+  if (!q.signal) { $('plan').innerHTML = `<p>Einstieg, Stop und Stückzahl erscheinen hier, sobald alle Kriterien erfüllt sind. ${ay ? `Danach gilt: kein festes Ziel, alles ${V} beim ersten Tagesschluss ${un} der EMA 21.` : `Danach gilt: 15 % ${V}, wenn der Gewinn dreimal so groß ist wie der Abstand zum Stop (3 R), den Rest beim ersten Tagesschluss ${un} der EMA 9.`}</p>`; return; }
+  const R = Math.abs(q.price - q.stop), budget = S.acct * S.risk / 100, byR = budget / R, cap = S.acct * q.P.maxPos / 100 / q.price, n = Math.floor(Math.min(byR, cap));
+  $('plan').innerHTML = `<div><span>${L ? 'Einstieg' : 'Leerverkauf'}</span><b>${usd(q.price)}</b></div><div><span>Stop</span><b>${usd(q.stop)}</b></div><div><span>${ay ? `EMA 21, letzter Stand` : `15 % ${V} bei 3 R`}</span><b>${usd(ay ? q.f.e21 : q.target)}</b></div><div><span>Stückzahl</span><b>${nf(n, 0)}</b></div><p>${n ? `Position ${nf(n * q.price, 0)} ${cur(S.sel)}, Verlust am Stop etwa ${nf(n * R, 0)} ${cur(S.sel)}.${cap < byR ? ` Begrenzt auf ${q.P.maxPos} % des Kontos.` : ''}` : 'Das Konto ist für eine ganze Aktie bei diesem Risiko zu klein.'} ${ay ? `Kein festes Ziel: alles ${V} beim ersten Tagesschluss ${un} der EMA 21. Sie wandert jeden Tag mit. Die Seite erinnert dich daran nicht.` : `Den Rest hält die Regel bis zum ersten Tagesschluss ${un} der EMA 9.`}</p>`;
+}
+
+// ---------- Kerzenchart ----------
+let scale = null;
+function draw(anim) {
+  const svg = $('ch'), W = svg.clientWidth, H = svg.clientHeight, c = calc(S.sel), q = judge(S.sel); if (!W || !q) return;
+  const daily = S.mode === 'd', px = q.liveNow ? st[S.sel].px : null; let rows, days = [];
+  if (daily) { const n = W < 500 ? 38 : 64; rows = c.daily.slice(-n).map((b, i, a) => ({ t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], f: c.F[c.F.length - a.length + i] })); }
+  else { const ks = [...c.days.keys()].slice(W < 500 ? -2 : -3); rows = ks.flatMap(d => c.days.get(d).map((b, i) => { if (!i) days.push([d, 0]); return { t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], d, first: !i }; })); }
+  if (px && rows.length) { const z = rows[rows.length - 1] = { ...rows[rows.length - 1] }; z.c = px; z.h = Math.max(z.h, px); z.l = Math.min(z.l, px); }
+  const lv = []; if (!daily) lv.push(['EMA 9', q.f.e9, '#fff', 0], ['EMA 21', q.f.e21, 'var(--e21)', 0]);
+  if (q.orLvl != null && !daily) lv.push([q.side > 0 ? '15-Min-Hoch' : '15-Min-Tief', q.orLvl, '#b4c1e0', 1]); if (q.stop != null && (q.signal || !daily)) lv.push(['Stop', q.stop, '#b4c1e0', 1]);
+  let lo = Math.min(...rows.map(r => r.l)), hi = Math.max(...rows.map(r => r.h)); const span = hi - lo; for (const l of lv) if (l[1] > lo - span * .6 && l[1] < hi + span * .6) { lo = Math.min(lo, l[1]); hi = Math.max(hi, l[1]); }
+  if (daily) for (const r of rows) { lo = Math.min(lo, r.f.e9, r.f.e21); hi = Math.max(hi, r.f.e9, r.f.e21); }
+  const pad = (hi - lo) * .05; lo -= pad; hi += pad;
+  const R = 92, B = 26, x = i => (i + .5) * (W - R) / rows.length, y = v => 6 + (hi - v) / (hi - lo) * (H - B - 6), cw = Math.max(2, Math.min(13, (W - R) / rows.length * .66));
+  const step = [.02, .05, .1, .2, .25, .5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(k => (hi - lo) / k <= 5) || 2000; let g = '';
+  for (let v = Math.ceil(lo / step) * step; v < hi; v += step) g += `<line x1="0" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.12)"/><text x="4" y="${y(v) - 4}" fill="#8fa0cc" font-size="12">${nf(v, step < 1 ? 2 : 0)}</text>`;
+  const cs = rows.map((r, i) => { const u = r.c >= r.o, k = u ? 'var(--up)' : 'var(--down)', a = y(Math.max(r.o, r.c)), b = y(Math.min(r.o, r.c)); return `<g${anim && !calm ? ` style="animation-delay:${i * 7}ms"` : ' style="animation:none"'}><line x1="${x(i)}" x2="${x(i)}" y1="${y(r.h)}" y2="${y(r.l)}" stroke="${k}" stroke-width="1.5"/><rect x="${x(i) - cw / 2}" y="${a}" width="${cw}" height="${Math.max(1.5, b - a)}" rx="1" fill="${u ? 'var(--navy2)' : k}" stroke="${k}" stroke-width="1.5"/></g>`; }).join('');
+  let lines = '', ends = [];
+  if (daily) for (const [n, k, col] of [['EMA 21', 'e21', 'var(--e21)'], ['EMA 9', 'e9', '#fff']]) { lines += `<path d="M${rows.map((r, i) => x(i).toFixed(1) + ' ' + y(r.f[k]).toFixed(1)).join('L')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`; ends.push([n, y(rows[rows.length - 1].f[k]), col]); }
+  const from = daily ? 0 : rows.findIndex(r => r.d === q.day);
+  for (const [n, v, col, dash] of lv) { if (v < lo || v > hi) continue; lines += `<line x1="${daily ? x(rows.length - 8) : x(from) - cw}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="${dash ? 1.5 : 2}"${dash ? ' stroke-dasharray="6 4"' : ''}/>`; ends.push([n, y(v), col]); }
+  const last = rows[rows.length - 1]; ends.push([nf(last.c), y(last.c), 'px']); ends.sort((a, b) => a[1] - b[1]); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i][1], (ends[i - 1].y ?? ends[i - 1][1]) + 17);
+  let over = (ends[ends.length - 1].y ?? ends[ends.length - 1][1]) - (H - B); if (over > 0) for (let i = ends.length - 1; i >= 0; i--) { const yy = (ends[i].y ?? ends[i][1]) - over; ends[i].y = yy; if (i && (ends[i - 1].y ?? ends[i - 1][1]) + 17 <= yy) break; if (i) over = (ends[i - 1].y ?? ends[i - 1][1]) + 17 - yy; }
+  const lab = ends.map(e => { const Y = e.y ?? e[1]; return e[2] === 'px' ? `<rect x="${W - R + 6}" y="${Y - 11}" width="${R - 8}" height="21" rx="5" fill="#fff"/><text x="${W - R + 12}" y="${Y + 4.5}" fill="#0b1f4b" font-weight="700">${e[0]}</text>` : `<circle cx="${W - R + 11}" cy="${Y}" r="4" fill="${e[2]}"/><text x="${W - R + 20}" y="${Y + 4.5}" fill="#dfe6f8">${e[0]}</text>`; }).join('');
+  let ax = ''; if (daily) { const n = W < 500 ? 3 : 6; for (let k = 0; k < n; k++) { const i = Math.round((k + .5) * rows.length / n); ax += `<text x="${x(i)}" y="${H - 5}" text-anchor="middle" fill="#b4c1e0">${dt(rows[i].t)}</text>`; } } else rows.forEach((r, i) => { if (r.first) ax += `<line x1="${x(i) - cw}" x2="${x(i) - cw}" y1="0" y2="${H - B}" stroke="rgba(255,255,255,.16)"/><text x="${x(i)}" y="${H - 5}" fill="#b4c1e0">${dt(r.d)}</text>`; });
+  svg.innerHTML = g + ax + `<g class="cs">${cs}</g>` + lines + lab + `<line id="xh" y1="0" y2="${H - B}" stroke="#fff" stroke-opacity=".5" visibility="hidden"/>`;
+  scale = { rows, x, W, R, daily };
+}
+function hover(svg, tip, pick, html) {
+  svg.addEventListener('pointermove', e => { const b = svg.getBoundingClientRect(), k = pick(e.clientX - b.left, e.clientY - b.top); if (!k) return out(); tip.innerHTML = html(k.item); tip.style.opacity = 1; const w = tip.offsetWidth; tip.style.left = Math.min(b.width - w, Math.max(0, k.x - w / 2)) + 'px'; tip.style.top = (k.y ?? 0) + 'px'; k.on?.(); });
+  const out = () => { tip.style.opacity = 0; svg.querySelector('#xh')?.setAttribute('visibility', 'hidden'); }; svg.addEventListener('pointerleave', out);
+}
+hover($('ch'), $('ct'), mx => { if (!scale || mx > scale.W - scale.R) return; const i = Math.min(scale.rows.length - 1, Math.max(0, Math.floor(mx / (scale.W - scale.R) * scale.rows.length))), X = scale.x(i); return { item: scale.rows[i], x: X, on() { const h = $('ch').querySelector('#xh'); h.setAttribute('x1', X); h.setAttribute('x2', X); h.setAttribute('visibility', 'visible'); } }; },
+  r => `<b>${scale.daily ? dt(r.t) : dt(r.d) + ' ' + new Date(r.t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'}</b><br>Eröffnung ${nf(r.o)}, Schluss ${nf(r.c)}<br>Hoch ${nf(r.h)}, Tief ${nf(r.l)}${r.f ? `<br>EMA 9 ${nf(r.f.e9)}, EMA 21 ${nf(r.f.e21)}` : ''}`);
+
+// ---------- Alarm ----------
+const fired = new Set(); let ac;
+function alarm() {
+  for (const s of vis()) { const q = judge(s); if (!q || !q.signal || !q.liveNow) continue; const k = s + q.day + S.side + S.prof; if (fired.has(k)) continue; fired.add(k); if (!armed) continue;
+    const t = `${s}: ${S.side > 0 ? 'Einstieg' : 'Leerverkauf'} ${usd(q.price, s)}, Stop ${usd(q.stop, s)}, ${S.prof === 'ay' ? `${S.side > 0 ? 'verkaufen beim ersten Tagesschluss unter' : 'zurückkaufen beim ersten Tagesschluss über'} der EMA 21` : `15 % ${S.side > 0 ? 'verkaufen' : 'zurückkaufen'} bei ${usd(q.target, s)}`}`; toast(t); if (S.alarm) { beep(); notify(t); } }
+}
+let armed = false, tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 9000); }
+async function notify(t) { // iPhone kennt nur Mitteilungen über den Service Worker
+  try { if (Notification.permission !== 'granted') return; let r; try { r = await navigator.serviceWorker.getRegistration(); } catch {}
+    if (r) await r.showNotification('Luk-Scanner', { body: t, icon: 'icon-192.png', tag: t.slice(0, 12) }); else new Notification('Luk-Scanner', { body: t }); } catch {}
+}
+let wl; async function lock() { try { if (S.alarm && !document.hidden) { if (!wl || wl.released) wl = await navigator.wakeLock.request('screen'); } else if (wl) { await wl.release(); wl = null; } } catch {} } // Display anlassen, solange der Alarm an ist
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+addEventListener('click', () => { if (S.alarm) try { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume(); } catch {} });
+function beep() { try { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume(); [660, 880].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.15, ac.currentTime + i * .18); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + i * .18 + .3); o.connect(g).connect(ac.destination); o.start(ac.currentTime + i * .18); o.stop(ac.currentTime + i * .18 + .32); }); } catch {} }
+
+// ---------- Livedaten: Hyperliquid ----------
+const DEX = 'xyz', cn = s => DEX + ':' + (HLI[s] || s), HLREV = c => { const s = c.slice(4); for (const k in HLI) if (HLI[k] === s) return k; return s; }, IK = {}, all = () => [...new Set([...S.watch, ...Object.keys(HLI)])]; // IK = Maßstab Index zu Fonds
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function hl(body) { for (let i = 0; i < 5; i++) { try { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) { const j = await r.json(); if (j) return j; } } catch (e) { if (i > 1) throw e; } await sleep(1500 * (i + 1)); } throw new Error('keine Antwort'); }
+const candles = (s, iv, from) => hl({ type: 'candleSnapshot', req: { coin: cn(s), interval: iv, startTime: from, endTime: Date.now() } }).then(a => a.map(c => [c.t / 1e3, +c.o, +c.h, +c.l, +c.c]));
+const DAY = 864e5, snapEnd = BASE.QQQ.m[BASE.QQQ.m.length - 1][0] * 1e3;
+async function load(s) {
+  const x = mk(s), now = Date.now(), base = BASE[s];
+  if (avail && !avail.has(cn(s))) { if (S.key && exOf(s) === 'US') { await td(s); if (!x.err) return; const e = x.err; if (FILE?.s[s]) fromFile(s); if (base || FILE?.s[s]) { x.err = e; x.ver++; return; } } if (FILE?.s[s]) return fromFile(s); if (base) { x.err = ''; return; } return td(s); }
+  let intr = await candles(s, '15m', Math.max(now - 6 * DAY, base ? snapEnd - 2 * DAY : 0)), daily = base ? base.d : [];
+  if (base) { // Maßstab (nur Index) und Aktiensplits prüfen
+    const ref = new Map(base.m.map(b => [b[0], b[4]])); let hit = intr.filter(b => ref.has(b[0])).pop();
+    if (!hit) { const o = await candles(s, '15m', snapEnd - 2 * DAY).catch(() => []); hit = o.filter(b => ref.has(b[0])).pop(); }
+    const k = hit ? ref.get(hit[0]) / hit[4] : 1;
+    if (HLI[s]) { IK[s] = k; intr = intr.map(b => [b[0], ...b.slice(1).map(v => v * k)]); }
+    else if (hit && Math.abs(k - 1) > .2) { daily = []; x.m.clear(); }
+    const old = new Set(base.m.map(b => b[0])); if (daily.length) intr = intr.filter(b => !old.has(b[0]));
+    if (daily.length && now - snapEnd > 5 * DAY) { const half = (await candles(s, '30m', snapEnd - DAY)).filter(b => !sess().open || Engine.ny(b[0]).d !== sess().d).map(b => HLI[s] ? [b[0], ...b.slice(1).map(v => v * IK[s])] : b); daily = Engine.mergeDaily(daily, half); }
+  }
+  if (!daily.length) { const [old, half] = [await candles(s, '1d', now - 330 * DAY), await candles(s, '30m', now - 104 * DAY)]; const h = Engine.mergeDaily([], half), first = h[0]?.[0] || '9'; daily = [...old.map(b => [new Date(b[0] * 1e3).toISOString().slice(0, 10), ...b.slice(1)]).filter(b => b[0] < first && Engine.dayEnd(b[0])), ...h]; const c = Engine.ny(now / 1e3).d; daily = daily.filter(b => b[0] !== c || !sess().open); }
+  x.d = daily; if (base && daily.length) for (const b of base.m.slice(-26 * 6)) x.m.set(b[0], b); for (const b of intr) x.m.set(b[0], b); x.src = 'live'; x.err = ''; x.ver++;
+}
+// ---------- Kursdatei der Webseite (verzögert, wird vom Server alle rund 15 Minuten erneuert) ----------
+async function getFile() {
+  if (!WEB) return; try { const r = await fetch('kurse.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (FILE && FILE.t === j.t) return; FILE = j;
+    for (const s in j.s) { if (j.s[s].x !== 'US') EXC[s] = j.s[s].x; NAMES[s] ??= j.s[s].n; if (st[s] && !['live', 'td'].includes(st[s].src)) fromFile(s); } } catch {}
+}
+function fromFile(s) { const x = mk(s), k = FILE.s[s]; x.d = k.d; x.m = new Map(k.m.map(b => [b[0], b])); x.at = k.at; x.px = null; x.src = 'file'; x.err = ''; x.ver++; dirty = true; }
+const asof = s => { const x = st[s], c = calc(s); if (!x || !c || (x.src !== 'file' && !(x.src === 'snap' && avail && !avail.has(cn(s))))) return ''; const t = new Date((x.at || c.bars[c.bars.length - 1][0] + 900) * 1e3), h = t.toDateString() === new Date().toDateString(); return h ? t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }); };
+// ---------- Ersatzquelle: Twelve Data ----------
+async function td(s) {
+  const x = mk(s); if (!S.key) { x.err = 'Nicht auf Hyperliquid, Schlüssel nötig'; x.ver++; return; }
+  const g = async (iv, n) => { const r = await (await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(s)}&interval=${iv}&outputsize=${n}&timezone=${iv === '1day' ? 'Exchange' : 'UTC'}&apikey=${encodeURIComponent(S.key)}`)).json(); if (r.status !== 'ok') throw new Error(r.code === 401 ? 'Schlüssel ungültig' : r.code === 429 ? 'Limit erreicht, gleich erneut' : 'Kürzel nicht gefunden'); return r.values.reverse().map(v => [v.datetime, +v.open, +v.high, +v.low, +v.close]); };
+  try { const neu = x.src !== 'td', d = neu || !x.d.length ? (await g('1day', 170)).filter(b => b[0] !== sess().d || !sess().open) : x.d, m = await g('15min', 130); if (neu) x.m = new Map(); x.d = d; for (const b of m) { const t = Date.parse(b[0].replace(' ', 'T') + 'Z') / 1e3; x.m.set(t, [t, ...b.slice(1)]); } x.px = m[m.length - 1][4]; x.src = 'td'; x.err = ''; } catch (e) { x.err = e.message; } x.ver++;
+}
+let ws, wsN = 0, lastMsg = 0;
+function sub(s) { if (ws?.readyState === 1 && (!avail || avail.has(cn(s)))) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: cn(s), interval: '15m' } })); }
+function mids(m) { let any; for (const s of all()) { const v = +m[cn(s)]; if (v && st[s] && st[s].src !== 'td') { st[s].px = HLI[s] ? v * (IK[s] || 1) : v; any = 1; } } if (any) { lastTick = Date.now(); dirty = true; } }
+function connect() {
+  try { ws = new WebSocket('wss://api.hyperliquid.xyz/ws'); } catch { return; }
+  ws.onopen = () => { wsN = 0; if (lastMsg && Date.now() - lastMsg > 40000) refresh(); ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: DEX } })); all().forEach(sub); };
+  ws.onmessage = e => { lastMsg = Date.now(); let j; try { j = JSON.parse(e.data); } catch { return; }
+    if (j.channel === 'allMids') { conn = 'live'; mids(j.data.mids); }
+    if (j.channel === 'candle') for (const c of [].concat(j.data)) { const s = HLREV(c.s), x = st[s]; if (!x || x.src !== 'live') continue; const t = c.t / 1e3, k = HLI[s] ? IK[s] || 1 : 1, n = Engine.ny(t); if (n.m < 570 || n.m >= Engine.dayEnd(n.d)) continue; x.m.set(t, [t, +c.o * k, +c.h * k, +c.l * k, +c.c * k]); x.ver++; dirty = true; } };
+  ws.onclose = () => { if (conn === 'live') conn = 'poll'; setTimeout(connect, Math.min(30000, 1500 * 2 ** wsN++)); };
+}
+let dirty = true;
+let booting = false;
+async function boot() { // Kursliste und Kerzen laden, klappt auch nachträglich, wenn das Netz erst später da ist
+  if (booting || avail) return; booting = true;
+  try { const m = await hl({ type: 'allMids', dex: DEX }); avail = new Set(Object.keys(m)); mids(m); if (conn !== 'live') conn = 'poll'; if ($('am').textContent === NOLIVE) say(''); $('tl').innerHTML = [...avail].map(c => c.slice(4)).filter(s => !Object.values(HLI).includes(s)).map(s => `<option value="${esc(s)}">${esc(nm(s))}</option>`).join(''); } catch { conn = 'off'; say(NOLIVE); }
+  if (avail) { await reload(); sortList(); alarm(); armed = true; }
+  booting = false;
+}
+async function reload() { await getFile(); for (const s of new Set(['QQQ', S.sel, 'SPY', ...S.watch])) { try { await load(s); } catch { mk(s).err = 'Laden fehlgeschlagen'; } dirty = true; if (s === S.sel) detail(); await sleep(140); } }
+let filling = false;
+async function refresh() { // nach einer Pause fehlende Kerzen nachladen, erst danach wieder Alarm geben
+  if (filling || booting) return; if (!avail) return boot(); filling = true; armed = false; await reload(); filling = false; sortList(); armed = true;
+}
+function start() { all().forEach(mk); if (!S.watch.includes(S.sel)) S.sel = S.watch[0]; ui(); head(); sortList(); detail(true); connect(); boot(); }
+let away = 0; // iOS hält die Seite im Hintergrund an: Verbindung danach neu aufbauen
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { away = Date.now(); return; }
+  lock(); if (away && Date.now() - away > 20000) { conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); refresh(); } away = 0;
+});
+addEventListener('online', () => refresh());
+setInterval(() => { head(); if (dirty && !document.hidden) { dirty = false; rows(); detail(); } if (armed) alarm(); }, 1000);
+setInterval(() => { if (ws?.readyState === 1) ws.send('{"method":"ping"}'); if (conn === 'live' && Date.now() - lastMsg > 45000) { conn = 'poll'; ws.close(); } }, 20000);
+setInterval(async () => { if (conn === 'live' || document.hidden) return; if (!avail) return boot(); try { mids(await hl({ type: 'allMids', dex: DEX })); if (conn !== 'live') conn = 'poll'; } catch { conn = 'off'; } }, 10000);
+setInterval(async () => { if (document.hidden) return; await getFile(); for (const s of S.watch) { if (!st[s] || !sess(Date.now(), exOf(s)).open) continue; if (st[s].src === 'td' || (avail && !avail.has(cn(s)))) { if (S.key) { await load(s); await sleep(8000); } } else if (conn !== 'live' || st[s].err) try { await load(s); await sleep(200); } catch {} } }, 120000);
+// Ändert sich die Zahl der erfüllten Kriterien, rückt die Aktie nach. Nicht, während gerade getippt oder gescrollt wird
+let hand = 0; for (const e of ['pointerdown', 'touchmove', 'scroll', 'keydown']) addEventListener(e, () => { hand = Date.now(); }, { passive: true, capture: true });
+setInterval(() => { if (!document.hidden && !booting && !filling && Date.now() - hand > 3000 && rank().flat().join() !== order.join()) sortList(); }, 5000);
+
+// ---------- Bedienung ----------
+const seg = (id, get, set) => { const el = $(id), up = () => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(get()))); el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { set(b.dataset.v); up(); } }); up(); return up; };
+function ui() {
+  $('acct').value = nf(S.acct, 0); $('risk').value = String(S.risk); $('key').value = S.key; bell();
+}
+seg('side', () => S.side, v => { S.side = +v; save(); sortList(); detail(); }); seg('prof', () => S.prof, v => { S.prof = v; save(); sortList(); detail(); }); seg('mode', () => S.mode, v => { S.mode = v; save(); draw(true); });
+$('list').addEventListener('click', e => { if (e.target.id === 'hs') { S.hide = !S.hide; if (S.hide && !S.mine.includes(S.sel) && S.mine.length) S.sel = S.mine[0]; save(); sortList(); detail(true); return; } const b = e.target.closest('.row'); if (!b) return; S.sel = b.dataset.s; save(); rows(); head(); $('cu').textContent = cur(S.sel); detail(true);  if (innerWidth <= 900) $('det').scrollIntoView(); });
+const act = (inp, btn, fn) => { $(btn).addEventListener('click', fn); $(inp).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fn(); } }); }; // ohne <form>, weil Vorschauen Formulare sperren
+const say = t => { $('am').textContent = t; };
+const WEB = /^http/.test(location.protocol), NOLIVE = WEB ? 'Hier kommen keine Livekurse an. Prüfe deine Internetverbindung. Manche Werbeblocker und Firmennetze sperren api.hyperliquid.xyz.' : 'Hier kommen keine Livekurse an. Entweder sperrt diese Ansicht die Verbindung oder du bist offline. Öffne die Datei direkt in Chrome, Edge, Firefox oder Safari.';
+let adding = false;
+async function addStock() {
+  const raw = $('tick').value, s = resolve(raw); if (adding) return;
+  if (!s) return say('Gib ein Börsenkürzel oder einen Namen ein, zum Beispiel AAPL oder Apple.');
+  const show = t => { S.sel = s; save(); sortList(); detail(true); $('tick').value = ''; say(t); [...$('list').querySelectorAll('.row')].find(r => r.dataset.s === s)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+  if (S.watch.includes(s)) { const neu = !S.mine.includes(s); if (neu) S.mine = [...S.mine, s]; return show(neu ? `${s} steht jetzt bei deinen Aktien.` : `${s} ist schon in deiner Liste.`); }
+  adding = true; $('addb').disabled = true; say(`Suche ${s} …`);
+  try {
+    if (!avail) try { avail = new Set(Object.keys(await hl({ type: 'allMids', dex: DEX }))); } catch {}
+    if (!avail && !BASE[s]) return say(`${s} konnte ich nicht laden. ${NOLIVE}`);
+    if (avail && !avail.has(cn(s)) && !S.key && !BASE[s] && !FILE?.s[s]) { $('kd').open = true; return say(`„${raw.trim()}“ gibt es bei Hyperliquid nicht. Prüfe das Kürzel. ${WEB ? 'Fehlende Aktien, auch deutsche, lassen sich in der Projektdatei aktien.json ergänzen. Für US-Aktien geht auch ein eigener Schlüssel, das Feld dafür steht unter dem Scanner.' : 'Bei anderen US-Aktien hilft ein eigener Schlüssel, das Feld dafür steht unter dem Scanner.'}`); }
+    mk(s); if (avail) try { await load(s); } catch { st[s].err = 'Laden fehlgeschlagen'; }
+    if (st[s].err && !BASE[s]) { const m = st[s].err; delete st[s]; return say(`${s} konnte ich nicht hinzufügen: ${m}.`); }
+    S.watch = [...S.watch, s]; S.mine = [...S.mine, s]; sub(s); show(`${s}${nm(s) ? ' (' + nm(s) + ')' : ''} ist jetzt in deiner Liste.`);
+  } finally { adding = false; $('addb').disabled = false; }
+}
+act('tick', 'addb', addStock);
+$('hint').hidden = !(WEB && IOS && !APP && !S.hint); $('hx').addEventListener('click', () => { S.hint = 1; save(); $('hint').hidden = true; });
+try { if (WEB) navigator.serviceWorker?.register('sw.js').catch(() => {}); } catch {} // wirft in abgeschotteten Vorschauen
+$('rs').addEventListener('click', async () => { const neu = STOCKS.filter(s => !S.watch.includes(s)); S.watch = [...STOCKS]; S.mine = [...MINE]; S.hide = false; S.sel = 'NVDA'; neu.forEach(mk); save(); sortList(); detail(true); say('Die voreingestellte Liste ist wieder da.'); if (avail) for (const s of neu) { try { await load(s); sub(s); } catch {} dirty = true; } });
+$('rm').addEventListener('click', () => { if (S.watch.length < 2) return toast('Eine Aktie muss in der Liste bleiben.'); const s = S.sel; S.watch = S.watch.filter(w => w !== s); S.mine = S.mine.filter(w => w !== s); S.sel = vis()[0] || S.watch[0]; save(); sortList(); detail(true); toast(s + ' entfernt. Über das Feld oben kannst du sie wieder hinzufügen.'); });
+function bell() { $('alarm').setAttribute('aria-pressed', S.alarm); $('alarm').textContent = S.alarm ? 'Alarm an' : 'Alarm aus'; }
+$('alarm').addEventListener('click', async () => { S.alarm = !S.alarm; save(); bell(); lock(); if (S.alarm) { beep(); let p = 'x'; try { p = await Notification.requestPermission(); } catch {} toast(p === 'granted' ? 'Alarm an: Ton und Mitteilung, solange die Seite offen ist.' : IOS && !APP ? 'Alarm an: Ton und Hinweis, solange diese Seite sichtbar ist. Für Mitteilungen lege sie zuerst auf den Home-Bildschirm.' : 'Alarm an: Ton und Hinweis auf dieser Seite. Mitteilungen erlaubt dein Browser hier nicht.'); } });
+$('acct').addEventListener('change', e => { S.acct = Math.max(100, +e.target.value.replace(/[^\d]/g, '') || 10000); e.target.value = nf(S.acct, 0); save(); detail(); runBt(); }); $('risk').addEventListener('change', e => { S.risk = +e.target.value; save(); detail(); });
+act('key', 'kfb', async () => { S.key = $('key').value.trim(); save(); toast(S.key ? 'Schlüssel gespeichert.' : 'Schlüssel gelöscht.'); if (avail) for (const s of S.watch) if (!avail.has(cn(s)) && exOf(s) === 'US') { await load(s); if (S.key && st[s].src !== 'td') { say(`${s}: ${st[s].err || 'Mit diesem Schlüssel kommen keine Kurse'}.`); st[s].err = ''; } } sortList(); detail(); });
+act('q', 'askb', () => { const q = judge(S.sel), f = $('q').value.trim() || $('q').placeholder; const t = `${f}\n\nAktie: ${S.sel}${nm(S.sel) ? ' (' + nm(S.sel) + ')' : ''}, Richtung ${S.side > 0 ? 'Long' : 'Short'}, Stand ${new Date().toLocaleString('de-DE')}\n` + (q ? `Kurs ${nf(st[S.sel].px ?? q.price)} $, EMA 9 ${nf(q.f.e9)}, EMA 21 ${nf(q.f.e21)}, EMA 50 ${nf(q.f.e50)}, Tagesspanne ${nf(q.f.adr, 1)} %\n` + explain(S.sel, q).map(([a, b, d, z]) => `- ${b}: ${(a ?? z) ? 'ja' : 'nein'} (${d})`).join('\n') : '') + `\n\nPrüfe das anhand der Rücksetzer-Regel von Martin Luk (Rücksetzer an EMA 9 oder 21, Rückeroberung, 15-Minuten-Hoch, Stop am Tagestief).${S.prof === 'ay' ? ' Der Stop darf bis zu einer Tagesspanne entfernt sein, höchstens 8 %. Verkauft wird beim ersten Tagesschluss unter der EMA 21.' : ''} Antworte kurz auf Deutsch und nenne auch Gegenargumente. Keine Anlageberatung.`; window.open('https://claude.ai/new?q=' + encodeURIComponent(t), '_blank', 'noopener'); });
+new ResizeObserver(() => { draw(); drawBt(); drawMc(); }).observe(document.body);
+
+// ---------- Rücktest ----------
+const SELL = { std: { part: 15, partR: 3 }, h1: { part: 50, partR: 1 }, r1: { part: 100, partR: 1 }, r2: { part: 100, partR: 2 }, p3: { part: 100, pct: 3 }, d3: { part: 0, days: 3 }, d1: { part: 0, days: 1 }, t3: { part: 100, partR: 2, days: 3, trail: 0 }, ema: { part: 0 } }, PRE = ay => ay ? { sell: 'ema', trail: 21, w: 1 } : { sell: 'std', trail: 9, w: .5 };
+const BT = { side: 1, prof: 'post', stop: 'lod', trail: 9, w: .5, risk: .3, sell: 'std', t: 'q', n: 20 }, BD = Object.fromEntries(BTS.map(s => [s, { d: Engine.mergeDaily(BASE[s].d, BASE[s].m), m: BASE[s].m, ix: IXS[idxOf(s)] || BASE[idxOf(s)].d }])), BQ = Engine.mergeDaily(BASE.QQQ.d, BASE.QQQ.m); let bt = [], bs, LX, LXp;
+function lang() { // langer Zeitraum und 14 Zusatzaktien: erst auspacken, wenn sie gebraucht werden
+  return LXp ??= (async () => {
+    let b; if (WEB) { const r = await fetch('lang.bin'); if (!r.ok) throw new Error('lang.bin'); b = await r.arrayBuffer(); } else b = Uint8Array.from(atob($('lang').textContent.trim()), c => c.charCodeAt(0));
+    const u = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), hl = new DataView(u.buffer).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(u.subarray(4, 4 + hl))); let p = 4 + hl;
+    const v = () => { let n = 0, k = 1, c; do { c = u[p++]; n += (c & 127) * k; k *= 128; } while (c > 127); return n % 2 ? -(n + 1) / 2 : n / 2; };
+    const ser = (t, unit, f, key) => { const n = v(), T = []; for (let i = 0; i < n; i++) T.push(key(t += v() * unit)); const C = [0, 1, 2, 3].map(() => Array.from({ length: n }, v)); let q = 0; return T.map((k, i) => { const o = q + C[0][i], c = o + C[3][i]; q = c; return [k, o / f, (Math.max(o, c) + C[1][i]) / f, (Math.min(o, c) - C[2][i]) / f, c / f]; }); };
+    const L = { from: H.from, l: {}, q: {}, ix: {} }, iso = n => new Date(n * 864e5).toISOString().slice(0, 10), t = x => x;
+    for (const [s, f, x] of H.s) { const d = ser(Date.parse(H.d0 + 'T00:00Z') / 864e5, 1, f, iso); if (IXN[s]) { L.ix[s] = d; continue; } L.l[s] = { d, m: ser(H.h0, 1800, f, t) }; if (x) L.q[s] = { d, m: ser(H.q0, 900, f, t) }; }
+    for (const g of [L.l, L.q]) for (const s in g) g[s].ix = L.ix[idxOf(s)]; L.Q = L.ix.QQQ; return LX = L;
+  })().catch(e => { LXp = null; throw e; });
+}
+const held = (d, from) => { const i = d.findIndex(x => x[0] >= from); return i > 0 ? 100 * (d[d.length - 1][4] / d[i - 1][4] - 1) : null; };
+function runBt() {
+  const long = BT.t === 'l', big = long || BT.n === 34;
+  if (big && !LX) { $('bh').textContent = 'Lade die zusätzlichen Kurse …'; lang().then(runBt, () => { BT.t = 'q'; BT.n = 20; btUps.forEach(f => f()); runBt(); toast(WEB && !navigator.onLine ? 'Die zusätzlichen Kurse brauchen beim ersten Mal eine Verbindung.' : 'Die zusätzlichen Kurse ließen sich nicht laden. Dafür braucht es einen aktuellen Browser, am iPhone ab iOS 16.4.'); }); return; }
+  const from = long ? LX.from : '2026-10-01', D = long ? (BT.n === 34 ? LX.l : Object.fromEntries(BTS.map(s => [s, LX.l[s]]))) : BT.n === 34 ? { ...BD, ...LX.q } : BD, Q = long ? LX.Q : BQ, orT = long ? 'Tief der 1. Stunde' : '15-Min-Tief';
+  bt = Engine.backtest(D, Q, from, BT.side ? [BT.side] : [1, -1], { ...Engine.DEF, ...PROF[BT.prof], partR: 3, pct: 0, days: 0, trail: BT.trail, ...SELL[BT.sell], stopMode: BT.stop, stopAdr: BT.w, stopMax: (BT.prof === 'ay' ? 8 : 10) * BT.w });
+  bs = Engine.stats(bt); const mx = PROF[BT.prof].maxPos || Engine.DEF.maxPos, K = Engine.account(bt, D, Q.map(x => x[0]).filter(d => d >= from), BT.risk, mx); $('bst').querySelector('[data-v=or]').textContent = orT; $('btr').querySelectorAll('button').forEach(b => b.disabled = BT.sell === 't3' || BT.sell === 'd1');
+  $('bwv').textContent = nf(BT.w, 1) + '-fach'; $('brv').textContent = nf(BT.risk, 1) + ' %';
+  const z = bs.total, pl = n => n === 1 ? 'Signal' : 'Signale', hs = Object.values(D).map(x => held(x.d, from)).filter(x => x != null), DT = d => long ? dt(d) + d.slice(2, 4) : dt(d);
+  $('bh').textContent = !bs.n ? 'Nachgerechnet: kein einziges Signal' : `Nachgerechnet: ${nf(bs.n, 0)} ${pl(bs.n)}, ${nf(bs.loss, 0)} Verluste, ${z >= 0 ? 'plus' : 'minus'} ${nf(Math.abs(z), 1)} R`;
+  $('bk').innerHTML = [['Verlustquote', bs.n ? nf(100 - bs.rate, 0) + ' %' : '–', 'Beitrag: 70 %'], ['Gewinner im Schnitt', bs.win ? sg(bs.avgW) + ' R' : '–', 'nötig für null: ' + (bs.win ? nf(-bs.avgL * bs.loss / bs.win, 1) + ' R' : '–')], ['Wirkung aufs Konto', bs.n ? sg(K.ret) + ' %' : '–', bs.n ? `größter Rückgang ${sg(K.dd)} %` : '–'], ['Längste Verlustserie', bs.streak, 'Trades hintereinander']].map(a => `<div><span>${a[0]}</span><b>${a[1]}</b><span>${a[2]}</span></div>`).join('');
+  const tab = () => { $('bb').innerHTML = bt.map(t => `<tr><td>${DT(t.d)}</td><td>${t.sym}${BT.side ? '' : t.side > 0 ? ' Long' : ' Short'}</td><td>${nf(t.entry)}</td><td>${nf(t.stop)}</td><td>${nf(t.width, 1)} %</td><td><b>${sg(t.r, 2)} R</b></td><td>${t.why}</td></tr>`).join(''); }; $('btd').ontoggle = () => { if ($('btd').open) tab(); }; if ($('btd').open || !big) tab();
+  $('bn').textContent = `${BT.side > 0 ? 'Kaufsignale' : BT.side < 0 ? 'Leerverkaufssignale' : 'Kauf- und Leerverkaufssignale'} vom ${long ? '1. Mai 2024' : '1. Oktober'} bis ${asofDE}, offene Positionen zum letzten Schluss bewertet. ${bs.n ? `Aus ${nf(S.acct, 0)}\u00a0$ wären rechnerisch ${nf(S.acct * (1 + K.ret / 100), 0)}\u00a0$ geworden, bei ${nf(BT.risk, 1)} % Risiko pro Trade, höchstens ${mx} % je Aktie und ohne Kredit. ` : ''}${bs.best ? `Bester Trade: ${bs.best.sym} mit ${sg(bs.best.r)} R. ` : ''}${long ? 'Für diesen Zeitraum gibt es nur Stundenkurse. Statt der ersten 15 Minuten zählt die erste Stunde. ' : ''}${K.taken < bs.n ? `Für ${nf(bs.n - K.taken, 0)} Signale wäre kein Geld mehr frei gewesen, sie fehlen in der Kontowirkung. ` : ''}Zum Vergleich: Dieselben Aktien einfach gehalten brachten im Schnitt ${sg(hs.reduce((x, y) => x + y, 0) / hs.length, 0)} %${hs.length < Object.keys(D).length ? ` (${hs.length} der ${Object.keys(D).length} Aktien gab es schon zu Beginn)` : ''}, der Nasdaq-Fonds QQQ ${sg(held(Q, from), 0)} %. ${long ? 'Die Aktien sind aus heutiger Sicht gewählt, das schönt das Ergebnis. ' : ''}${BT.prof === 'ay' ? 'Die AY-Regeln wurden festgelegt, als die Ergebnisse schon bekannt waren. Im Rückblick sieht so eine Auswahl immer besser aus als danach. ' : ''}Wer so lange an den Reglern dreht, bis die Kurve steigt, passt die Regel nur an die Vergangenheit an.`; drawBt(true);
+}
+let bts;
+function drawBt(anim) {
+  const svg = $('bc'), W = svg.clientWidth, H = 340; if (!W || !bs) return; if (!bt.length) { svg.innerHTML = `<text x="0" y="40" fill="var(--mut)" font-size="16">Mit diesen Einstellungen entsteht kein Trade.</text>`; bts = null; return; }
+  let e = 0; const p = bt.map(t => ({ t, a: e, b: e += t.r })), lo = Math.min(0, ...p.map(q => q.b)), hi = Math.max(1, ...p.map(q => q.b)), R = 64, x = i => 40 + (i + .5) * (W - R - 40) / p.length, y = v => 14 + (hi - v) / (hi - lo) * (H - 50); const st = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(k => (hi - lo) / k <= 6) || 1000; let g = '';
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) g += `<line x1="40" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? 'var(--line)' : 'var(--mut)'}"/><text x="32" y="${y(v) + 4}" text-anchor="end" fill="var(--mut)">${nf(v, 0)}</text>`;
+  g += `<text x="${W - R + 8}" y="${y(0) + 4}" fill="var(--mut)">null</text>`; const cw = Math.max(3, Math.min(24, (W - R - 40) / p.length - 2)), many = p.length > (W - R - 40) / 5, ad = d => BT.t === 'l' ? d.slice(5, 7) + '/' + d.slice(2, 4) : dt(d);
+  const b = many ? `<path d="M${x(0).toFixed(1)} ${y(0).toFixed(1)}L${p.map((q, i) => x(i).toFixed(1) + ' ' + y(q.b).toFixed(1)).join('L')}" fill="none" stroke="var(--${p[p.length - 1].b >= 0 ? 'win' : 'loss'})" stroke-width="2" stroke-linejoin="round"/>` : p.map((q, i) => { const up = q.t.r > 0, a = y(Math.max(q.a, q.b)), h = Math.max(2, Math.abs(y(q.a) - y(q.b))); return `<rect x="${x(i) - cw / 2}" y="${a}" width="${cw}" height="${h}" rx="${Math.min(4, h / 2)}" fill="var(--${up ? 'win' : 'loss'})"${anim && !calm ? ` style="transform-box:fill-box;transform-origin:center;animation:cs .4s ${i * Math.min(60, 900 / p.length)}ms both"` : ''}/>`; }).join('');
+  const l = p[p.length - 1]; let ax = '', lx = -99; p.forEach((q, i) => { if (x(i) - lx > 74 && x(i) < W - R - 18) { ax += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" fill="var(--mut)">${ad(q.t.d)}</text>`; lx = x(i); } });
+  svg.innerHTML = g + b + ax + `<text x="${x(p.length - 1) + cw / 2 + 7}" y="${y(l.b) + 5}" fill="var(--ink)" font-weight="700">${sg(l.b)} R</text>`; bts = { p, x, W, R };
+}
+hover($('bc'), $('bt'), mx => { if (!bts || mx < 40 || mx > bts.W - bts.R) return; const i = Math.min(bts.p.length - 1, Math.floor((mx - 40) / (bts.W - bts.R - 40) * bts.p.length)); return { item: bts.p[i], x: bts.x(i) }; }, q => `<b>${q.t.sym}, ${dt(q.t.d)}${BT.t === 'l' ? q.t.d.slice(0, 4) : ''}</b><br>${sg(q.t.r, 2)} R, ${q.t.why}<br>Summe danach ${sg(q.b)} R`);
+const reBt = k => v => { BT[k] = v; runBt(); };
+const btUps = [seg('bt1', () => BT.t, reBt('t')), seg('bt2', () => BT.n, v => reBt('n')(+v))];
+seg('bs', () => BT.side, v => reBt('side')(+v)); seg('bp', () => BT.prof, v => { if ((v === 'ay') !== (BT.prof === 'ay')) { Object.assign(BT, PRE(v === 'ay')); $('bv').value = BT.sell; $('bw').value = BT.w; trUp(); } reBt('prof')(v); }); $('bv').value = BT.sell; $('bv').addEventListener('change', e => reBt('sell')(e.target.value)); seg('bst', () => BT.stop, reBt('stop')); const trUp = seg('btr', () => BT.trail, v => reBt('trail')(+v)); $('bw').addEventListener('input', e => reBt('w')(+e.target.value)); $('br').addEventListener('input', e => reBt('risk')(+e.target.value));
+
+// ---------- Simulation ----------
+const MP = { post: [30, 2.3, .3], luk: [25, 5, .5], git: [29, 4.9, .5] }; let M = { w: 30, r: 2.3, k: .3 }, mp = 'post', seed = 7, sim;
+function runMc() {
+  let a = seed * 2654435761 >>> 0; const rnd = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const N = 200, runs = []; for (let i = 0; i < 400; i++) { let e = 1, s = 0, mx = 0, pk = 1, dd = 0; const p = [1]; for (let j = 0; j < N; j++) { const win = rnd() < M.w / 100, r = win ? .3 + (M.r - .3) * -Math.log(1 - rnd()) : -1; s = win ? 0 : s + 1; mx = Math.max(mx, s); e *= 1 + r * M.k / 100; pk = Math.max(pk, e); dd = Math.max(dd, 1 - e / pk); p.push(e); } runs.push({ p, e, mx, dd }); }
+  const md = f => { const v = runs.map(f).sort((x, y) => x - y); return q => v[Math.floor(q * (v.length - 1))]; }, E = md(r => r.e), X = md(r => r.mx), D = md(r => r.dd);
+  sim = { runs, med: Array.from({ length: N + 1 }, (_, j) => runs.map(r => r.p[j]).sort((x, y) => x - y)[200]) }; const be = (100 - M.w) / M.w, ev = M.w / 100 * M.r - (1 - M.w / 100);
+  $('mwv').textContent = M.w + ' %'; $('mrv').textContent = nf(M.r, 1) + ' R'; $('mkv').textContent = nf(M.k, 1) + ' %'; $('mw').value = M.w; $('mr').value = M.r; $('mk').value = M.k;
+  $('mlead').textContent = `Bei ${M.w} % Treffern muss ein Gewinner im Schnitt ${nf(be, 1)} R bringen, damit unter dem Strich null steht. Eingestellt sind ${nf(M.r, 1)} R, das ergibt ${sg(ev, 2)} R pro Trade. Luks eigene Zahlen für 2024: 104 Gewinner, 319 Verlierer, im Schnitt +15 % gegen −3 %.`;
+  $('mkp').innerHTML = [['Mittlerer Verlauf', sg(100 * (E(.5) - 1)) + ' %', 'nach 200 Trades'], ['Verläufe im Minus', nf(100 * runs.filter(r => r.e < 1).length / 400, 0) + ' %', 'von 400 Simulationen'], ['Übliche Verlustserie', X(.5), 'jede zehnte: ' + X(.9) + ' oder mehr'], ['Üblicher Rückgang', '−' + nf(100 * D(.5), 1) + ' %', 'vom Höchststand']].map(b => `<div><span>${b[0]}</span><b>${b[1]}</b><span>${b[2]}</span></div>`).join(''); drawMc(true);
+}
+function drawMc(anim) {
+  const svg = $('mc'), W = svg.clientWidth, H = 340; if (!W || !sim) return; const R = 96, L = 54, sh = sim.runs.slice(0, 60), all = sh.flatMap(r => [Math.min(...r.p), Math.max(...r.p)]), lo = Math.min(...all), hi = Math.max(...all), x = j => L + j * (W - R - L) / 200, y = v => 10 + (hi - v) / (hi - lo) * (H - 44);
+  const s = [.01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 20, 50, 100].find(k => (hi - lo) / k <= 6) || 500; let g = ''; for (let k = Math.ceil((lo - 1) / s - 1e-9); 1 + k * s <= hi; k++) g += `<line x1="${L}" x2="${W - R}" y1="${y(1 + k * s)}" y2="${y(1 + k * s)}" stroke="${k ? 'var(--line)' : 'var(--mut)'}"/><text x="${L - 8}" y="${y(1 + k * s) + 4}" text-anchor="end" fill="var(--mut)">${sg(100 * k * s, 0)} %</text>`;
+  const path = p => 'M' + p.filter((_, j) => j % 2 === 0).map((v, j) => x(j * 2).toFixed(1) + ' ' + y(v).toFixed(1)).join('L'), da = (d, ms) => anim && !calm ? ` pathLength="1" stroke-dasharray="1" style="animation:dr ${ms}ms ${d}ms both ease-out"` : '';
+  svg.innerHTML = `<style>@keyframes dr{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}</style>` + g + sh.map((r, i) => `<path d="${path(r.p)}" fill="none" stroke="var(--${r.e < 1 ? 'loss' : 'win'})" stroke-opacity=".28" stroke-width="1.2"${da(i * 8, 1100)}/>`).join('') + `<path d="${path(sim.med)}" fill="none" stroke="var(--ink)" stroke-width="3"${da(200, 1300)}/><text x="${W - R + 8}" y="${y(sim.med[200]) + 5}" fill="var(--ink)" font-weight="700">Mitte ${sg(100 * (sim.med[200] - 1), 0)} %</text>` + [0, 50, 100, 150, 200].map(j => `<text x="${x(j)}" y="${H - 6}" text-anchor="middle" fill="var(--mut)">${j ? j : 'Start'}</text>`).join('');
+}
+const mpUp = seg('mp', () => mp, v => { mp = v; const [w, r, k] = MP[v]; M = { w, r, k }; runMc(); }); for (const [i, k] of [['mw', 'w'], ['mr', 'r'], ['mk', 'k']]) $(i).addEventListener('input', e => { M[k] = +e.target.value; mp = ''; mpUp(); runMc(); }); $('mgo').addEventListener('click', () => { seed++; runMc(); });
+
+// ---------- Fakten, Regeln, Quellen ----------
+const YT = t => 'https://www.youtube.com/watch?v=-XRflzsd2H0' + (t ? '&t=' + t + 's' : ''), a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+const LB = [['Aug. 2025', 260.3], ['Sept. 2025', 581], ['Okt. 2025', 841.5], ['Nov. 2025', 1358.2], ['Dez. 2025', 969.8], ['Juli 2026', 868.6], ['Aug. 2026', 844.5], ['Sept. 2026', 785.8], ['Okt. 2026', 2115.4]];
+$('sl2').textContent = `Dieselbe Regel gespiegelt auf Leerverkäufe kommt in meinem Rücktest auf ${sg(SNAP.v.s.total)} R bei ${SNAP.v.s.n} Signalen, davon ${SNAP.v.s.loss} Verluste. Ohne die drei besten Trades sind es ${sg(SNAP.v.s.ex3)} R. Wenige große Treffer entscheiden also alles.`;
+$('lb').innerHTML = LB.map(([n, v]) => `<div class="${n === 'Okt. 2026' ? 'hot' : ''}"><span>${n}</span><i style="--w:${v / 2115.4}">${sg(v)} %</i></div>`).join('');
+new IntersectionObserver((e, o) => e.forEach(z => { if (z.isIntersecting) { z.target.classList.remove('pre'); o.disconnect(); } }), { threshold: .2 }).observe($('lb'));
+const I = { ja: '<svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="11" fill="var(--win)"/><path d="M6 11.5l3.4 3.4L16 8" fill="none" stroke="#fff" stroke-width="2.4"/></svg>', halb: '<svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="9.8" fill="none" stroke="var(--ink)" stroke-width="2.2"/><path d="M11 1.2a9.8 9.8 0 010 19.6z" fill="var(--ink)"/></svg>', nein: '<svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="11" fill="var(--loss)"/><path d="M7 7l8 8M15 7l-8 8" stroke="#fff" stroke-width="2.4"/></svg>' };
+const CTE = 'https://completetradersedge.com/martin-luk-us-investing-championship/', FC = 'https://financial-competitions.com/', GH = 'https://github.com/rootchunhe/martin-luk-backtesting', ST = 'https://strateji-testleri.github.io/', TP = 'https://www.tradepiko.com/blog/martin-luk-trading-strategy';
+$('fc').innerHTML = [
+  ['ja', 'Stimmt', 'US-Investmentmeisterschaft 2025 mit +969,8 % gewonnen', `Sieg und Rekord in der Aktiendivision ab 20.000 $. Ende November stand er noch bei +1.358,2 %. Allein der Dezember kostete rund 26 % des Kontos. ${a(CTE, 'Profil mit allen Monatsständen')}`],
+  ['ja', 'Stimmt, vorläufig', 'Ende Oktober 2026 über 2.000 %', `+2.115,4 % zum 31. Oktober, Platz 1 der Aktiendivision, 712 Teilnehmer insgesamt. Das Endergebnis steht noch aus. ${a(FC, 'Rangliste des Veranstalters')}`],
+  ['ja', 'Stimmt', 'Neues Interview mit 3 Stunden 40 Minuten', `TraderLion, 20. Dezember 2026, Länge 3:40:36. ${a(YT(), 'Zum Video')}`],
+  ['ja', 'Stimmt', 'Die meisten Trades enden am Stop', `2024: 104 Gewinner und 319 Verlierer. 2025: 209 und 731. Das sind 25 und 22 % Treffer, nach seinen eigenen Angaben. ${a(GH, 'Zusammengestellt bei GitHub')}`],
+  ['ja', 'Passt', 'Heute ein Signal bei SpaceX', `Mein Nachbau meldet SPCX am 23. Dezember ab 14:30 Uhr New Yorker Zeit: Einstieg um 155,80 $, Stop 152,02 $. Ob der Beitrag dasselbe Signal meint, lässt sich ohne das Bild nicht sagen.`],
+  ['halb', 'Nicht belegt', '116 Sendungen, über 200 Stunden', `Plausibel: Mitschnitte seiner Streams tragen Nummern wie EP113 (2. November) und EP115 (4. November). Die Gesamtdauer konnte ich nicht prüfen.`],
+  ['halb', 'Verkürzt', 'Seine Regel: Rücksetzer, 15-Minuten-Hoch, enger Stop', `Den Rücksetzer an EMA 9 oder 21 beschreibt er so. Den Einstieg über das 15-Minuten-Hoch nennt er bei Dell selbst „ein bisschen zu spät“. Lieber kauft er näher am Tief. ${a(YT(3030), 'Stelle im Interview')}`],
+  ['nein', 'Nicht bestätigt', '20 Signale, 14 Verluste, insgesamt etwa null', `Mein Nachbau verliert im selben Zeitraum, und zwar in ${SNAP.v.neg} von ${SNAP.v.all} geprüften Kauf-Varianten. Die Stichprobe ist sehr klein. Über die lange Zeit seit Mai 2024 lag dieselbe Regel dagegen im Plus, das zeigt der Rücktest oben.`]
+].map(([k, v, c, t]) => `<article><div class="tag">${I[k]}<span>${v}</span></div><h3>${c}</h3><p>${t}</p></article>`).join('');
+$('rl').innerHTML = [
+  ['Risiko weiter gesenkt', 'Von 0,5 % pro Trade 2025 auf 0,3 % in 2026. Bei den Gold- und Silber-Shorts im Januar riskierte er je 1 %.', 'Jetzt nehme ich im Allgemeinen 0,3 % pro Trade.', 1315],
+  ['Rücksetzer statt Ausbruch', 'Über 80 % seiner Trades 2026. Der Einstieg erlaubt den engsten Stop und wird seltener ausgeschüttelt.', 'Rücksetzer sind zuletzt verlässlicher.', 8780],
+  ['Der ideale Einstieg', 'Ein kräftiger Abverkauf am Morgen unter die EMA 9, dann die Rückeroberung. Verpasst er sie, nimmt er den 15-Minuten-Ausbruch mit Stop am Tief dieser Kerze.', 'Ich bin für meinen Geschmack etwas zu spät eingestiegen.', 3035],
+  ['Durchschnitte liegen eng beieinander', 'Am liebsten kauft er, wenn EMA 9, 21 und 50 gebündelt sind und gerade nach oben drehen, dazu eine lange Basis.', 'Das ist der ideale Punkt.', 3670],
+  ['Leerverkauf ist die andere Hälfte', 'Nach einem Extremlauf verkauft er den gescheiterten zweiten Anlauf leer. So stieg er am 5. Oktober bei SanDisk ein, nach einem Anstieg von über 8.000 %.', 'Wahrscheinlich einer der besten Trades, die ich dieses Jahr gemacht habe.', 7250],
+  ['Ausgestoppt? Nochmal versuchen', 'Solange die Struktur hält, versucht er denselben Trade erneut. Der Silber-Short im Januar klappte erst beim dritten Anlauf.', 'Ich versuche es einfach weiter.', 5590],
+  ['Gewinne früh sichern', 'Er verkauft oft 15 % in die Stärke, spät im Trend mehr. Am Anfang eines Trends hält er länger.', 'Spät in der Rally bin ich vorsichtiger.', 4440],
+  ['Langsamer wachsen als das Konto', 'Nach guten Phasen macht er mehr Fehler. Deshalb erhöht er die Positionen langsamer als das Konto und hebt Gewinne ab.', 'Vergrößere dich langsamer als dein Konto.', 10440],
+  ['Nicht blind kopieren', 'Sein größter Rückgang 2026 lag bei etwa 25 bis 27 %. Er hält teils über 250 % des Kontos in Aktien und rät anderen davon ab, das nachzumachen.', 'Kopiert nicht blind, was andere Trader tun.', 12130]
+].map(([h, p, q, t]) => `<article><h3>${h}</h3><p>${p}</p><q>${q}</q>${a(YT(t), `Ab ${Math.floor(t / 3600)}:${String(Math.floor(t % 3600 / 60)).padStart(2, 0)}:${String(t % 60).padStart(2, 0)} ansehen`)}</article>`).join('');
+$('sl').innerHTML = [
+  a(YT(), 'TraderLion, 20.12.2026: +2115 % Return In 1 Year') + '. Transkript vollständig gelesen.',
+  a('https://www.youtube.com/watch?v=VKNEJA5r8zw', 'TraderLion, 31.01.2026: +969 % Return in 1 Year') + '. Nicht selbst gelesen, nur über die Zusammenfassungen unten.',
+  'Seine rund 116 Streams habe ich nicht ausgewertet.',
+  a(FC, 'Veranstalter: Stand nach zehn Monaten 2026'), a(CTE, 'Complete Trader’s Edge: Monatsstände 2025 und 2026'), a(TP, 'TradePiko: Regeln und Werdegang'),
+  a(GH, 'Unabhängiger Rücktest 2016 bis August 2026') + ': 12,1 % im Jahr gegen 19,9 % beim Nasdaq-Fonds QQQ, gleiche Rendite je Schwankung. Der Einstieg am Vormittag verlor nach Kosten Geld. Angaben des Autors, nicht nachgerechnet.',
+  a(ST, 'Türkischer Strategietest, Dezember 2026') + ': +0,07 R pro Trade in den USA. Ohne die fünf besten Trades im Minus. Angaben des Autors.',
+  'Kurse für Rücktest und Startansicht: Yahoo Finance, Stand ' + asofDE + '. Livekurse: ' + a('https://hyperliquid.xyz', 'Hyperliquid') + ', auf Wunsch Twelve Data.'
+].map(x => `<li>${x}</li>`).join('');
+head(); runBt(); runMc(); start();
+}

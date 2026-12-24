@@ -1,0 +1,131 @@
+// Regel-Motor: identischer Code für Live-Scanner und Rücktest.
+// Tageskerze: [Datum 'YYYY-MM-DD', o, h, l, c]   15-Min-Kerze: [Unix-Sek., o, h, l, c]
+const Engine = (() => {
+  const EX = { US: { tz: 'America/New_York', open: 570, end: 960 }, DE: { tz: 'Europe/Berlin', open: 540, end: 1050 } }; // Minuten seit Mitternacht Ortszeit
+  for (const k in EX) { EX[k].fmt = new Intl.DateTimeFormat('en-CA', { timeZone: EX[k].tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }); EX[k].cache = new Map(); EX[k].ends = new Map(); }
+  function ny(sec, ex = 'US') { // Datum + Minuten seit Mitternacht am Börsenort, Standard New York
+    const E = EX[ex], k = Math.floor(sec / 900); let v = E.cache.get(k);
+    if (!v) { const p = {}; for (const x of E.fmt.formatToParts(new Date(k * 9e5))) p[x.type] = x.value; v = { d: `${p.year}-${p.month}-${p.day}`, m: +p.hour * 60 + +p.minute, w: p.weekday }; E.cache.set(k, v); }
+    return { d: v.d, w: v.w, m: v.m + Math.floor((sec - k * 900) / 60) };
+  }
+  const DEF = { minAdr: 5, stopAdr: 0.5, stopMax: 5, risk: 0.3, maxPos: 25, part: 15, partR: 3, trail: 9, market: true, lastEntry: 930, orMin: 15, stopMode: 'lod', slip: 0.05, loose: false };
+
+  function features(daily) { // je Tag: EMA 9/21/50 und ADR20 inkl. dieses Tages
+    const k9 = 2 / 10, k21 = 2 / 22, k50 = 2 / 51; let a, b, c; const out = [];
+    daily.forEach((x, i) => {
+      const p = x[4]; a = i ? a + k9 * (p - a) : p; b = i ? b + k21 * (p - b) : p; c = i ? c + k50 * (p - c) : p;
+      let s = 0, n = 0; for (let j = Math.max(0, i - 19); j <= i; j++) { s += daily[j][2] / daily[j][3] - 1; n++; }
+      out.push({ d: x[0], c: p, h: x[2], l: x[3], e9: a, e21: b, e50: c, adr: 100 * s / n, n: i + 1 });
+    });
+    return out;
+  }
+  // f = Merkmale des Vortags, bars = heutige 15-Min-Kerzen bis jetzt, side = +1 Long / -1 Short
+  function check(f, bars, mkt, side, P, px, rs) { // rs = Vorsprung der Aktie vor ihrem Index in 3 Monaten
+    const s = side, far = b => s > 0 ? b[3] : b[2], near = b => s > 0 ? b[2] : b[3];
+    const price = px ?? (bars.length ? bars[bars.length - 1][4] : f.c);
+    let ext = null; for (const b of bars) ext = ext == null || s * (far(b) - ext) < 0 ? far(b) : ext;
+    const live = bars.length > 0; if (live && px != null && s * (px - ext) < 0) ext = px;
+    const orb = live ? bars[0] : null, orLvl = orb ? near(orb) : null, orDone = bars.length > 1;
+    const tol = 0.1 * f.adr / 100, prevExt = s > 0 ? f.l : f.h;
+    const touched = lvl => (live && s * (ext - lvl * (1 + s * tol)) <= 0) || s * (prevExt - lvl * (1 + s * tol)) <= 0;
+    const t21 = touched(f.e21), t9 = touched(f.e9), lvl = t21 ? f.e21 : t9 ? f.e9 : null, lname = t21 ? 'EMA 21' : t9 ? 'EMA 9' : null;
+    const tooDeep = live && s * (ext - f.e21) < -f.adr / 100 * f.e21;
+    const stop = !live ? null : P.stopMode === 'or' ? far(orb) : ext;
+    const width = stop == null ? null : 100 * s * (price - stop) / price, maxW = Math.min(P.stopAdr * f.adr, P.stopMax);
+    const mk = !P.market || !mkt ? null : s * (mkt.e9 - mkt.e21) > 0;
+    const c = {
+      trend: s * (f.e9 - f.e21) > 0 && (f.n < 50 || ((P.loose || s * (f.e21 - f.e50) > 0) && s * (f.c - f.e50) > 0)),
+      adr: f.adr >= P.minAdr,
+      market: mk == null ? true : mk,
+      rs: !P.rs || (rs != null && s * rs > 0),
+      pull: lvl != null && !tooDeep,
+      reclaim: lvl != null && s * (price - lvl) > 0,
+      orb: orDone && s * (price - orLvl) > 0,
+      stop: width != null && width > 0.15 && width <= maxW
+    };
+    const n = Object.values(c).filter(Boolean).length;
+    return { c, n, signal: Object.keys(c).every(k => c[k] || P.skip?.includes(k)), price, stop, width, maxW, orLvl, lvl, lname, tooDeep, side, live, f,
+      target: stop == null ? null : price + P.partR * (price - stop) };
+  }
+  // Entwicklung über 60 Handelstage gegen den Index, beide am selben Tag gemessen; jüngere Aktien seit ihrem ersten Tag
+  const upTo = (x, d) => { let a = 0, b = x.length - 1, r = -1; while (a <= b) { const m = (a + b) >> 1; if (x[m][0] <= d) { r = m; a = m + 1; } else b = m - 1; } return r; };
+  function rel(daily, i, ix) {
+    if (!ix?.length || i < 1) return null; const end = ix[ix.length - 1][0]; while (i > 0 && daily[i][0] > end) i--;
+    const j = Math.max(0, i - 60), a = upTo(ix, daily[j][0]), b = upTo(ix, daily[i][0]); if (a < 0 || i - j < 10) return null;
+    const v = r => r[r.length - 1], own = daily[i][4] / daily[j][4] - 1, idx = v(ix[b]) / v(ix[a]) - 1; return { own, idx, diff: own - idx, d: daily[i][0], from: daily[j][0], young: i < 60 };
+  }
+  // Börsenkalender New York: Hyperliquid handelt rund um die Uhr, zählen dürfen nur echte Handelstage
+  EX.US.hol = new Set(('2025-01-01 2025-01-09 2025-01-20 2025-02-17 2025-04-18 2025-05-26 2025-06-19 2025-07-04 2025-09-01 2025-11-27 2025-12-25 ' +
+    '2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 ' +
+    '2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24').split(' '));
+  EX.US.half = new Map('2025-07-03 2025-11-28 2025-12-24 2026-11-27 2026-12-24 2027-11-26'.split(' ').map(d => [d, 780]));
+  EX.DE.hol = new Set('2026-01-01 2026-04-03 2026-04-06 2026-05-01 2026-12-24 2026-12-25 2026-12-31 2027-01-01 2027-03-26 2027-03-29 2027-12-24 2027-12-31'.split(' '));
+  EX.DE.half = new Map([['2026-12-30', 840], ['2027-12-30', 840]]);
+  function dayEnd(d, ex = 'US') { const E = EX[ex]; let v = E.ends.get(d); if (v == null) { const w = new Date(d + 'T12:00Z').getUTCDay(); E.ends.set(d, v = w === 0 || w === 6 || E.hol.has(d) ? 0 : E.half.get(d) ?? E.end); } return v; } // Handelsschluss in Minuten, 0 = kein Handel
+  function splitDays(bars, ex = 'US') { const m = new Map(); for (const b of bars) { const t = ny(b[0], ex); if (t.m < EX[ex].open || t.m >= dayEnd(t.d, ex)) continue; if (!m.has(t.d)) m.set(t.d, []); m.get(t.d).push(b); } return m; }
+
+  // fehlende Tageskerzen aus den 15-Min-Kerzen bauen (Lücken der Datenquelle, neue Tage)
+  function mergeDaily(daily, bars, ex) {
+    const m = new Map(daily.map(x => [x[0], x])), last = daily.length ? daily[0][0] : '';
+    for (const [d, b] of splitDays(bars, ex)) if (d >= last && !m.has(d)) m.set(d, [d, b[0][1], Math.max(...b.map(x => x[2])), Math.min(...b.map(x => x[3])), b[b.length - 1][4]]);
+    return [...m.values()].sort((a, b) => a[0] < b[0] ? -1 : 1);
+  }
+
+  function backtest(data, mktDaily, from, sides, P) {
+    const mf = new Map(features(mktDaily).map((f, i, a) => [a[i + 1]?.d, f])); const trades = [];
+    for (const sym in data) {
+      const D = data[sym], daily = D.d, F = D.F ??= features(daily), idx = D.idx ??= new Map(daily.map((x, i) => [x[0], i])), days = D.days ??= splitDays(D.m), R = P.rs ? D.R ??= daily.map((_, i) => rel(daily, i, D.ix)?.diff ?? null) : null;
+      for (const s of sides) {
+        let pos = null;
+        for (const [d, bars] of days) {
+          const i = idx.get(d); if (i == null || i < 25) continue; const f = F[i - 1], today = F[i];
+          const far = b => s > 0 ? b[3] : b[2], near = b => s > 0 ? b[2] : b[3];
+          let entered = false;
+          for (let k = 0; k < bars.length; k++) {
+            const b = bars[k];
+            if (pos) {
+              if (s * (far(b) - pos.stop) <= 0) { const px = s * (b[1] - pos.stop) < 0 ? b[1] : pos.stop; close(pos, px, b[0], 'Stop'); pos = null; continue; }
+              if (P.part && !pos.partDone && s * (near(b) - pos.target) >= 0) { pos.partDone = true; pos.pd = d; pos.pg = P.part / 100 * s * (pos.target / pos.entry - 1); pos.r += P.part / 100 * s * (pos.target - pos.entry) / pos.R; pos.left = 1 - P.part / 100; if (P.part === 100) { close(pos, pos.target, b[0] + bars[1][0] - bars[0][0], 'Ziel erreicht'); pos = null; continue; } }
+              const r = s * (near(b) - pos.entry) / pos.R; if (r > pos.mfe) pos.mfe = r;
+            } else if (!entered && d >= from && k >= 1 && ny(b[0]).m + 15 <= P.lastEntry) {
+              const q = check(f, bars.slice(0, k + 1), mf.get(d), s, P, undefined, R?.[i - 1]);
+              if (q.signal) { const e = q.price * (1 + s * P.slip / 100); pos = { sym, side: s, t: b[0] + 900, d, entry: e, stop: q.stop, R: Math.abs(e - q.stop), left: 1, r: 0, mfe: 0, lname: q.lname, width: 100 * Math.abs(e - q.stop) / e }; pos.target = P.pct ? e * (1 + s * P.pct / 100) : e + s * P.partR * pos.R; pos.n = 0; entered = true; }
+            }
+          }
+          if (pos) { // EMA 9 gilt als Ausstieg, sobald der Kurs einmal jenseits der EMA 9 geschlossen hat; davor (EMA-21-Einstieg) die EMA 21
+            if (++pos.n >= (P.days || Infinity)) { close(pos, today.c, bars[bars.length - 1][0] + 900, P.days === 1 ? 'Tagesschluss' : `Schluss am ${P.days}. Tag`); pos = null; continue; }
+            if (s * (today.c - today.e9) >= 0) pos.over9 = true;
+            const n = P.trail === 9 && pos.over9 ? 9 : 21, e = n === 9 ? today.e9 : today.e21;
+            if (P.trail && s * (today.c - e) < 0) { close(pos, today.c, bars[bars.length - 1][0] + 900, 'Schluss ' + (s > 0 ? 'unter' : 'über') + ' EMA ' + n); pos = null; }
+          }
+        }
+        if (pos) { const L = daily[daily.length - 1]; close(pos, L[4], null, 'offen'); }
+      }
+    }
+    function close(p, px, t, why) { const gross = p.side * (px * (1 - p.side * P.slip / 100) - p.entry) / p.R; p.r += p.left * gross; p.exit = px; p.t2 = t; p.why = why; trades.push(p); }
+    trades.sort((a, b) => a.t - b.t || (a.sym < b.sym ? -1 : 1)); return trades;
+  }
+  function stats(tr) {
+    const w = tr.filter(t => t.r > 0), l = tr.filter(t => t.r <= 0), sum = a => a.reduce((s, t) => s + t.r, 0), tot = sum(tr);
+    const top = [...tr].sort((a, b) => b.r - a.r); let eq = 0, pk = 0, dd = 0, run = 0, mx = 0;
+    for (const t of tr) { eq += t.r; pk = Math.max(pk, eq); dd = Math.min(dd, eq - pk); run = t.r <= 0 ? run + 1 : 0; mx = Math.max(mx, run); }
+    return { n: tr.length, win: w.length, loss: l.length, rate: tr.length ? 100 * w.length / tr.length : 0, total: tot, avg: tr.length ? tot / tr.length : 0, avgW: w.length ? sum(w) / w.length : 0, avgL: l.length ? sum(l) / l.length : 0, best: top[0], ex3: tot - sum(top.slice(0, 3)), dd, streak: mx };
+  }
+  // Kontowirkung: Risiko je Trade, Obergrenze je Position, kein Kredit; offene Positionen werden täglich zum Schluss bewertet
+  function account(tr, data, days, risk, maxPos) {
+    const on = new Map(), off = d => d.t2 ? ny(d.t2 - 1).d : '9'; for (const t of tr) on.has(t.d) ? on.get(t.d).push(t) : on.set(t.d, [t]);
+    let cash = 1, eq = 1, pk = 1, dd = 0, taken = 0, op = [];
+    for (const d of days) {
+      const nu = on.get(d) || []; if (!nu.length && !op.length) continue; const ev = nu.map(t => [t.t, 1, t]); for (const t of [...op.map(o => o.t), ...nu]) if (off(t) <= d) ev.push([t.t2, 0, t]); ev.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+      for (const [, buy, t] of ev) {
+        if (buy) { const sz = eq * Math.min(risk / t.width, maxPos / 100); if (op.reduce((s, o) => s + o.sz, 0) + sz > eq * 1.0001) continue; taken++; op.push({ t, sz }); }
+        else { const i = op.findIndex(o => o.t === t); if (i >= 0) { cash += op[i].sz * t.width / 100 * t.r; op.splice(i, 1); } }
+      }
+      eq = cash; for (const { t, sz } of op) { const D = data[t.sym], c = D.d[D.idx.get(d)]?.[4] ?? t.entry, part = t.pd && t.pd <= d; eq += sz * ((part ? t.pg : 0) + (part ? t.left : 1) * t.side * (c / t.entry - 1)); }
+      pk = Math.max(pk, eq); dd = Math.min(dd, eq / pk - 1);
+    }
+    for (const { t, sz } of op) cash += sz * t.width / 100 * t.r; return { ret: 100 * (cash - 1), dd: 100 * dd, taken };
+  }
+  return { ny, EX, dayEnd, DEF, features, check, splitDays, mergeDaily, backtest, stats, account, rel };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
