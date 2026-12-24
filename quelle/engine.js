@@ -10,12 +10,13 @@ const Engine = (() => {
   }
   const DEF = { minAdr: 5, stopAdr: 0.5, stopMax: 5, risk: 0.3, maxPos: 25, part: 15, partR: 3, trail: 9, market: true, lastEntry: 930, orMin: 15, stopMode: 'lod', slip: 0.05, loose: false };
 
-  function features(daily) { // je Tag: EMA 9/21/50 und ADR20 inkl. dieses Tages
+  function features(daily) { // je Tag: EMA 9/21/50, ADR20 sowie Tief und Hoch der letzten 50 Tage, jeweils inkl. dieses Tages
     const k9 = 2 / 10, k21 = 2 / 22, k50 = 2 / 51; let a, b, c; const out = [];
     daily.forEach((x, i) => {
       const p = x[4]; a = i ? a + k9 * (p - a) : p; b = i ? b + k21 * (p - b) : p; c = i ? c + k50 * (p - c) : p;
       let s = 0, n = 0; for (let j = Math.max(0, i - 19); j <= i; j++) { s += daily[j][2] / daily[j][3] - 1; n++; }
-      out.push({ d: x[0], c: p, h: x[2], l: x[3], e9: a, e21: b, e50: c, adr: 100 * s / n, n: i + 1 });
+      let lo = x[3], hi = x[2]; for (let j = Math.max(0, i - 49); j < i; j++) { if (daily[j][3] < lo) lo = daily[j][3]; if (daily[j][2] > hi) hi = daily[j][2]; }
+      out.push({ d: x[0], c: p, h: x[2], l: x[3], e9: a, e21: b, e50: c, adr: 100 * s / n, n: i + 1, lo50: lo, hi50: hi });
     });
     return out;
   }
@@ -98,8 +99,8 @@ const Engine = (() => {
       // EMA 9 gilt als Ausstieg, sobald der Kurs einmal jenseits der EMA 9 geschlossen hat; davor (EMA-21-Einstieg) die EMA 21
       const te = bars ? bars[bars.length - 1][0] + 900 : o.ende(d); if (++p.n >= (P.days || Infinity)) { close(today.c, te, P.days === 1 ? 'Tagesschluss' : `Schluss am ${P.days}. Tag`); continue; }
       if (s * (today.c - today.e9) >= 0) p.over9 = true;
-      const n = P.trail === 9 && p.over9 ? 9 : 21, e = n === 9 ? today.e9 : today.e21;
-      if (P.trail && s * (today.c - e) < 0) close(today.c, te, 'Schluss ' + (s > 0 ? 'unter' : 'über') + ' EMA ' + n);
+      const n = P.trail === 50 ? 50 : P.trail === 9 && p.over9 ? 9 : 21, e = n === 50 ? (s > 0 ? f.lo50 : f.hi50) : n === 9 ? today.e9 : today.e21; // 50 = Tief der 50 Tage davor
+      if (P.trail && s * (today.c - e) < 0) close(today.c, te, 'Schluss ' + (s > 0 ? 'unter ' : 'über ') + (n === 50 ? '50-Tage-' + (s > 0 ? 'Tief' : 'Hoch') : 'EMA ' + n));
     }
     function teil(d) { const p = z.pos; p.partDone = true; p.pd = d; p.pg = P.part / 100 * s * (p.target / p.entry - 1); p.r += P.part / 100 * s * (p.target - p.entry) / p.R; p.left = 1 - P.part / 100; }
     return z;
