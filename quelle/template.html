@@ -112,7 +112,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   </div>
   <div class="bar">
     <div class="seg" id="side" role="group" aria-label="Richtung"><button data-v="1">Kaufen (Long)</button><button data-v="-1">Leerverkauf (Short)</button></div>
-    <div class="seg" id="prof" role="group" aria-label="Regelwerk"><button data-v="post">Wie im Beitrag</button><button data-v="luk">Strenger, wie Luk</button><button data-v="ay">AY-Regeln</button></div>
+    <div class="seg" id="prof" role="group" aria-label="Regelwerk"><button data-v="ay">AY-Regeln</button><button data-v="post">Wie im Beitrag</button><button data-v="luk">Strenger, wie Luk</button></div>
     <div class="fm" id="add"><input class="field" id="tick" list="tl" placeholder="Kürzel oder Name" aria-label="Aktie hinzufügen, Kürzel oder Name" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" size="16" maxlength="30"><datalist id="tl"></datalist><button type="button" class="btn" id="addb">Hinzufügen</button></div>
     <button class="btn" id="alarm" aria-pressed="false">Alarm aus</button>
   </div>
@@ -136,12 +136,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
 </div></section>
 
 <section class="band" id="ruecktest"><div class="in">
-  <div class="two"><h2 id="bh"></h2><p class="lead" style="margin:0">Der Beitrag nennt 20 Signale, 14 Verluste und unter dem Strich etwa null. Aktienliste und genaue Regeln nennt er nicht. Ich habe die beschriebenen Bedingungen auf 20 Aktien nachgebaut und mit echten 15-Minuten-Kursen ab dem 1. Oktober durchgespielt. Umschalten kannst du auf den langen Zeitraum seit Mai 2024, auf 14 weitere Aktien und auf frühere Verkäufe. 1 R ist der Betrag, den ein Trade bis zum Stop riskiert.</p></div>
+  <div class="two"><h2 id="bh"></h2><p class="lead" style="margin:0">Der Beitrag nennt 20 Signale, 14 Verluste und unter dem Strich etwa null. Aktienliste und genaue Regeln nennt er nicht. Hier laufen 20 Aktien mit echten 15-Minuten-Kursen ab dem 1. Oktober durch. Voreingestellt sind die AY-Regeln, den Nachbau des Beitrags zeigt der Knopf „Beitrag“. Umschalten kannst du auch auf den langen Zeitraum seit Mai 2024, auf 14 weitere Aktien und auf frühere Verkäufe. 1 R ist der Betrag, den ein Trade bis zum Stop riskiert.</p></div>
   <div class="ctl">
     <div class="g">Zeitraum<div class="seg" id="bt1"><button data-v="q">Seit Oktober</button><button data-v="l">Seit Mai 2024</button></div></div>
     <div class="g">Aktien<div class="seg" id="bt2"><button data-v="20">20</button><button data-v="34">34</button></div></div>
     <div class="g">Richtung<div class="seg" id="bs"><button data-v="1">Long</button><button data-v="-1">Short</button><button data-v="0">Beides</button></div></div>
-    <div class="g">Regelwerk<div class="seg" id="bp"><button data-v="post">Beitrag</button><button data-v="luk">Strenger</button><button data-v="ay">AY</button></div></div>
+    <div class="g">Regelwerk<div class="seg" id="bp"><button data-v="ay">AY</button><button data-v="post">Beitrag</button><button data-v="luk">Strenger</button></div></div>
     <div class="g">Stop<div class="seg" id="bst"><button data-v="lod">Tagestief</button><button data-v="or">15-Min-Tief</button></div></div>
     <label>Verkauf<select class="field" id="bv"><option value="std">15 % bei 3 R, Rest nach EMA</option><option value="h1">Hälfte bei 1 R, Rest nach EMA</option><option value="r1">Alles bei 1 R</option><option value="r2">Alles bei 2 R</option><option value="p3">Alles bei +3 %</option><option value="d3">Spätestens nach 3 Tagen</option><option value="d1">Am selben Tag</option><option value="t3">2 R, spätestens 3. Tag</option><option value="ema">Kein Ziel, nur EMA-Ausstieg</option></select></label>
     <div class="g">EMA-Ausstieg<div class="seg" id="btr"><button data-v="9">EMA 9</button><button data-v="21">EMA 21</button></div></div>

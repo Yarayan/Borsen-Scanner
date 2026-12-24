@@ -23,7 +23,7 @@ const idxDays = k => HLI[k] ? calc(k)?.daily || BASE[k].d : FILE?.i?.[k] || IXS[
 const BTS = Object.keys(SNAP.s).filter(s => s !== 'QQQ'), MINE = ['IONQ', 'TUI1', 'NVDA', 'ANT'], STOCKS = [...MINE, ...BTS.filter(s => !MINE.includes(s))], endNy = Engine.ny(times[times.length - 1] + 900), asofDE = endNy.d.split('-').reverse().join('.') + (endNy.m < 960 ? `, ${endNy.m / 60 | 0}:${String(endNy.m % 60).padStart(2, 0)} Uhr New York` : '');
 
 // ---------- Zustand ----------
-const KEY = 'luk-scanner-1'; let S = { watch: STOCKS, mine: MINE, hide: false, side: 1, prof: 'post', sel: 'NVDA', mode: 'd', acct: 10000, risk: 0.3, alarm: false, key: '' };
+const KEY = 'luk-scanner-1'; let S = { watch: STOCKS, mine: MINE, hide: false, side: 1, prof: 'ay', sel: 'NVDA', mode: 'd', acct: 10000, risk: 0.3, alarm: false, key: '' };
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
 let avail, FILE = null; // Kürzel, die Hyperliquid gerade führt
 function resolve(t) { // Kürzel oder Firmenname -> Kürzel
@@ -32,13 +32,14 @@ function resolve(t) { // Kürzel oder Firmenname -> Kürzel
   const e = Object.entries(NAMES), hit = e.find(([, n]) => n.toLowerCase() === l) || (l.length > 2 && e.find(([, n]) => n.toLowerCase().startsWith(l))); return hit ? hit[0] : u;
 }
 S.watch = Array.isArray(S.watch) && S.watch.length ? [...new Set(S.watch.map(w => resolve(String(w))).filter(Boolean))] : STOCKS;
-if (S.v !== 3) { // gespeicherte Liste aus einer früheren Fassung: die vier Wunschaktien einmalig nach vorn, selbst hinzugefügte dahinter
+if (!(S.v >= 3)) { // gespeicherte Liste aus einer früheren Fassung: die vier Wunschaktien einmalig nach vorn, selbst hinzugefügte dahinter
   const own = [...(S.mine === MINE || !Array.isArray(S.mine) ? [] : S.mine), ...S.watch.filter(s => !STOCKS.includes(s))].filter(s => S.watch.includes(s));
   S.mine = [...new Set([...MINE, ...own])]; S.watch = [...new Set([...S.mine, ...S.watch])]; S.v = 3;
 }
+if (S.v < 4) { S.prof = 'ay'; S.v = 4; } // AY-Regeln sind jetzt voreingestellt; danach gilt wieder die eigene Wahl
 S.mine = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s)); const vis = () => S.hide ? S.watch.filter(s => S.mine.includes(s)) : S.watch;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
-const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { minAdr: 0, market: false, loose: true, stopAdr: 1, stopMax: 8, part: 0, trail: 21, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'post';
+const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { minAdr: 0, market: false, loose: true, stopAdr: 1, stopMax: 8, part: 0, trail: 21, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'ay';
 const PN = { post: 'Wie im Beitrag', luk: 'Strenger, wie Luk', ay: 'AY-Regeln' };
 const params = () => ({ ...Engine.DEF, ...PROF[S.prof], risk: S.risk });
 const st = {}; // je Aktie: {d, m:Map, px, src, err}
@@ -309,7 +310,7 @@ new ResizeObserver(() => { draw(); drawBt(); drawMc(); }).observe(document.body)
 
 // ---------- Rücktest ----------
 const SELL = { std: { part: 15, partR: 3 }, h1: { part: 50, partR: 1 }, r1: { part: 100, partR: 1 }, r2: { part: 100, partR: 2 }, p3: { part: 100, pct: 3 }, d3: { part: 0, days: 3 }, d1: { part: 0, days: 1 }, t3: { part: 100, partR: 2, days: 3, trail: 0 }, ema: { part: 0 } }, PRE = ay => ay ? { sell: 'ema', trail: 21, w: 1 } : { sell: 'std', trail: 9, w: .5 };
-const BT = { side: 1, prof: 'post', stop: 'lod', trail: 9, w: .5, risk: .3, sell: 'std', t: 'q', n: 20 }, BD = Object.fromEntries(BTS.map(s => [s, { d: Engine.mergeDaily(BASE[s].d, BASE[s].m), m: BASE[s].m, ix: IXS[idxOf(s)] || BASE[idxOf(s)].d }])), BQ = Engine.mergeDaily(BASE.QQQ.d, BASE.QQQ.m); let bt = [], bs, LX, LXp;
+const BT = { side: 1, prof: 'ay', stop: 'lod', risk: .3, t: 'q', n: 20, ...PRE(true) }, BD = Object.fromEntries(BTS.map(s => [s, { d: Engine.mergeDaily(BASE[s].d, BASE[s].m), m: BASE[s].m, ix: IXS[idxOf(s)] || BASE[idxOf(s)].d }])), BQ = Engine.mergeDaily(BASE.QQQ.d, BASE.QQQ.m); let bt = [], bs, LX, LXp;
 function lang() { // langer Zeitraum und 14 Zusatzaktien: erst auspacken, wenn sie gebraucht werden
   return LXp ??= (async () => {
     let b; if (WEB) { const r = await fetch('lang.bin'); if (!r.ok) throw new Error('lang.bin'); b = await r.arrayBuffer(); } else b = Uint8Array.from(atob($('lang').textContent.trim()), c => c.charCodeAt(0));
@@ -348,7 +349,7 @@ function drawBt(anim) {
 hover($('bc'), $('bt'), mx => { if (!bts || mx < 40 || mx > bts.W - bts.R) return; const i = Math.min(bts.p.length - 1, Math.floor((mx - 40) / (bts.W - bts.R - 40) * bts.p.length)); return { item: bts.p[i], x: bts.x(i) }; }, q => `<b>${q.t.sym}, ${dt(q.t.d)}${BT.t === 'l' ? q.t.d.slice(0, 4) : ''}</b><br>${sg(q.t.r, 2)} R, ${q.t.why}<br>Summe danach ${sg(q.b)} R`);
 const reBt = k => v => { BT[k] = v; runBt(); };
 const btUps = [seg('bt1', () => BT.t, reBt('t')), seg('bt2', () => BT.n, v => reBt('n')(+v))];
-seg('bs', () => BT.side, v => reBt('side')(+v)); seg('bp', () => BT.prof, v => { if ((v === 'ay') !== (BT.prof === 'ay')) { Object.assign(BT, PRE(v === 'ay')); $('bv').value = BT.sell; $('bw').value = BT.w; trUp(); } reBt('prof')(v); }); $('bv').value = BT.sell; $('bv').addEventListener('change', e => reBt('sell')(e.target.value)); seg('bst', () => BT.stop, reBt('stop')); const trUp = seg('btr', () => BT.trail, v => reBt('trail')(+v)); $('bw').addEventListener('input', e => reBt('w')(+e.target.value)); $('br').addEventListener('input', e => reBt('risk')(+e.target.value));
+seg('bs', () => BT.side, v => reBt('side')(+v)); seg('bp', () => BT.prof, v => { if ((v === 'ay') !== (BT.prof === 'ay')) { Object.assign(BT, PRE(v === 'ay')); $('bv').value = BT.sell; $('bw').value = BT.w; trUp(); } reBt('prof')(v); }); $('bv').value = BT.sell; $('bw').value = BT.w; $('bv').addEventListener('change', e => reBt('sell')(e.target.value)); seg('bst', () => BT.stop, reBt('stop')); const trUp = seg('btr', () => BT.trail, v => reBt('trail')(+v)); $('bw').addEventListener('input', e => reBt('w')(+e.target.value)); $('br').addEventListener('input', e => reBt('risk')(+e.target.value));
 
 // ---------- Simulation ----------
 const MP = { post: [30, 2.3, .3], luk: [25, 5, .5], git: [29, 4.9, .5] }; let M = { w: 30, r: 2.3, k: .3 }, mp = 'post', seed = 7, sim;
