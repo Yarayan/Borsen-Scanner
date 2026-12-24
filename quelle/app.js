@@ -39,7 +39,7 @@ if (!(S.v >= 3)) { // gespeicherte Liste aus einer früheren Fassung: die vier W
 if (S.v < 4) { S.prof = 'ay'; S.v = 4; } // AY-Regeln sind jetzt voreingestellt; danach gilt wieder die eigene Wahl
 S.mine = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s)); const vis = () => S.hide ? S.watch.filter(s => S.mine.includes(s)) : S.watch;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
-const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { minAdr: 0, market: false, loose: true, stopAdr: 1, stopMax: 8, part: 0, trail: 21, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'ay';
+const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { minAdr: 5, market: false, loose: true, stopAdr: 1, stopMax: 8, part: 0, trail: 21, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'ay';
 const PN = { post: 'Luk-Regeln', luk: 'Strenger', ay: 'AY-Regeln' };
 const params = () => ({ ...Engine.DEF, ...PROF[S.prof], risk: S.risk });
 const st = {}; // je Aktie: {d, m:Map, px, src, err}
@@ -80,7 +80,7 @@ function explain(s, q) {
     reclaim: [q.lvl != null && q.c.reclaim, L ? 'Zurückerobert' : 'Abgeprallt', q.lvl != null ? `Kurs ${usd(q.price)} ${q.c.reclaim ? up : (L ? 'unter' : 'über')} ${usd(q.lvl)}` : (L ? 'Erst nach einem Rücksetzer prüfbar' : 'Erst nach einer Erholung prüfbar')],
     orb: [wait ? undefined : q.c.orb, L ? 'Über dem Hoch der ersten 15 Minuten' : 'Unter dem Tief der ersten 15 Minuten', q.orLvl == null ? 'Noch keine Sitzung geladen' : wait ? 'Erste Viertelstunde läuft noch' : `Marke ${usd(q.orLvl)}, Kurs ${usd(q.price)}`],
     stop: [q.c.stop, 'Stop nah genug', q.stop == null ? 'Noch kein Stop bestimmbar' : `${ext} ${usd(q.stop)}, Abstand ${nf(Math.max(0, q.width), 1)} %, erlaubt ${nf(q.maxW, 1)} %`],
-    adr: [q.info.adr, 'Aktie bewegt sich genug', `Tagesspanne im Schnitt ${nf(f.adr, 1)} %, Luk nennt 5 %`],
+    adr: [q.info.adr, 'Aktie bewegt sich genug', `Tagesspanne im Schnitt ${nf(f.adr, 1)} %, Richtwert ab 5 %`],
     rs: [q.info.rs, L ? 'Stärker als ihr Index' : 'Schwächer als ihr Index', q.rel ? `${q.rel.young ? `Seit ${dt(q.rel.from)}` : 'In 3 Monaten'} ${sg(100 * q.rel.own)} %, ${IXN[idxOf(s)]} ${sg(100 * q.rel.idx)} %${q.rel.young ? ', noch keine 3 Monate an der Börse' : ''}${q.rel.d < f.d ? `, Stand ${dt(q.rel.d)}` : ''}` : 'Zu wenig Kurshistorie für den Vergleich'],
     market: [!!q.info.market, 'Markt zieht mit', q.m ? `${exOf(s) === 'DE' ? 'MDAX' : 'Nasdaq 100'}: EMA 9 ${q.m.e9 > q.m.e21 ? 'über' : 'unter'} EMA 21` : 'Keine Marktdaten']
   };
@@ -94,7 +94,7 @@ function head() {
   $('dot').className = 'dot' + (conn === 'live' ? ' on' : '');
   $('feed').textContent = conn === 'live' ? 'Live, ' + new Date(lastTick || Date.now()).toLocaleTimeString('de-DE') + ' Uhr' : conn === 'poll' ? 'Kurse alle 10 Sekunden' : conn === 'off' ? 'Keine Verbindung, Stand ' + asofDE : 'Verbinde …';
 }
-const need = () => S.prof === 'luk' ? ['trend', 'pull', 'reclaim', 'orb', 'stop', 'adr', 'market'] : ['trend', 'pull', 'reclaim', 'orb', 'stop'];
+const need = () => S.prof === 'luk' ? ['trend', 'pull', 'reclaim', 'orb', 'stop', 'adr', 'market'] : S.prof === 'ay' ? ['trend', 'adr', 'pull', 'reclaim', 'orb', 'stop'] : ['trend', 'pull', 'reclaim', 'orb', 'stop'];
 const cnt = q => need(q).filter(k => q.c[k]).length;
 const pxOf = (s, q) => st[s].px ?? calc(s)?.F.at(-1)?.c ?? q?.price; // ohne Livekurs der Schlusskurs
 function chg(s, q) { const c = calc(s); if (!c || !c.F.length) return null; const x = st[s], i = c.F.findIndex(f => f.d === c.last), z = sess(Date.now(), exOf(s)), ref = z.open && c.last === z.d ? c.F[i - 1] : c.F[c.F.length - 1]; const p = x.px ?? c.F[c.F.length - 1].c, r = x.px ? ref : c.F[c.F.length - 2]; return r ? 100 * (p / r.c - 1) : null; }
@@ -142,7 +142,7 @@ function plan(q) {
   const L = q.side > 0, ay = S.prof === 'ay', V = L ? 'verkaufen' : 'zurückkaufen', un = L ? 'unter' : 'über';
   if (!q.signal) { $('plan').innerHTML = `<p>Einstieg, Stop und Stückzahl erscheinen hier, sobald alle Kriterien erfüllt sind. ${ay ? `Danach gilt: kein festes Ziel, alles ${V} beim ersten Tagesschluss ${un} der EMA 21.` : `Danach gilt: 15 % ${V}, wenn der Gewinn dreimal so groß ist wie der Abstand zum Stop (3 R), den Rest beim ersten Tagesschluss ${un} der EMA 9.`}</p>`; return; }
   const R = Math.abs(q.price - q.stop), budget = S.acct * S.risk / 100, byR = budget / R, cap = S.acct * q.P.maxPos / 100 / q.price, n = Math.floor(Math.min(byR, cap));
-  $('plan').innerHTML = `<div><span>${L ? 'Einstieg' : 'Leerverkauf'}</span><b>${usd(q.price)}</b></div><div><span>Stop</span><b>${usd(q.stop)}</b></div><div><span>${ay ? `EMA 21, letzter Stand` : `15 % ${V} bei 3 R`}</span><b>${usd(ay ? q.f.e21 : q.target)}</b></div><div><span>Stückzahl</span><b>${nf(n, 0)}</b></div><p>${n ? `Position ${nf(n * q.price, 0)} ${cur(S.sel)}, Verlust am Stop etwa ${nf(n * R, 0)} ${cur(S.sel)}.${cap < byR ? ` Begrenzt auf ${q.P.maxPos} % des Kontos.` : ''}` : 'Das Konto ist für eine ganze Aktie bei diesem Risiko zu klein.'} ${ay ? `Kein festes Ziel: alles ${V} beim ersten Tagesschluss ${un} der EMA 21. Sie wandert jeden Tag mit. Die Seite erinnert dich daran nicht.` : `Den Rest hält die Regel bis zum ersten Tagesschluss ${un} der EMA 9.`}</p>`;
+  $('plan').innerHTML = `<div><span>${L ? 'Einstieg' : 'Leerverkauf'}</span><b>${usd(q.price)}</b></div><div><span>Stop</span><b>${usd(q.stop)}</b></div><div><span>${ay ? `EMA 21, letzter Stand` : `15 % ${V} bei 3 R`}</span><b>${usd(ay ? q.f.e21 : q.target)}</b></div><div><span>Stückzahl</span><b>${nf(n, 0)}</b></div><p>${n ? `Position ${nf(n * q.price, 0)} ${cur(S.sel)}, Verlust am Stop etwa ${nf(n * R, 0)} ${cur(S.sel)}.${cap < byR ? ` Begrenzt auf ${q.P.maxPos} % des Kontos.` : ''}` : 'Das Konto ist für eine ganze Aktie bei diesem Risiko zu klein.'} ${ay ? `Kein festes Ziel: alles ${V} beim ersten Tagesschluss ${un} der EMA 21. Sie wandert jeden Tag mit. Hat das Übungsdepot mitgekauft, erinnert es dich kurz vor Schluss daran, solange die Seite offen ist.` : `Den Rest hält die Regel bis zum ersten Tagesschluss ${un} der EMA 9.`}</p>`;
 }
 
 // ---------- Kerzenchart ----------
@@ -197,15 +197,15 @@ addEventListener('click', () => { if (S.alarm) try { ac ??= new AudioContext(); 
 function beep() { try { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume(); [660, 880].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.15, ac.currentTime + i * .18); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + i * .18 + .3); o.connect(g).connect(ac.destination); o.start(ac.currentTime + i * .18); o.stop(ac.currentTime + i * .18 + .32); }); } catch {} }
 
 // ---------- Livedaten: Hyperliquid ----------
-const DEX = 'xyz', cn = s => DEX + ':' + (HLI[s] || s), HLREV = c => { const s = c.slice(4); for (const k in HLI) if (HLI[k] === s) return k; return s; }, IK = {}, all = () => [...new Set([...S.watch, ...Object.keys(HLI)])]; // IK = Maßstab Index zu Fonds
+const DEX = 'xyz', cn = s => DEX + ':' + (HLI[s] || s), HLREV = c => { const s = c.slice(4); for (const k in HLI) if (HLI[k] === s) return k; return s; }, IK = {}, all = () => [...new Set([...S.watch, ...depotOffen(), ...Object.keys(HLI)])]; // IK = Maßstab Index zu Fonds
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function hl(body) { for (let i = 0; i < 5; i++) { try { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) { const j = await r.json(); if (j) return j; } } catch (e) { if (i > 1) throw e; } await sleep(1500 * (i + 1)); } throw new Error('keine Antwort'); }
-const candles = (s, iv, from) => hl({ type: 'candleSnapshot', req: { coin: cn(s), interval: iv, startTime: from, endTime: Date.now() } }).then(a => a.map(c => [c.t / 1e3, +c.o, +c.h, +c.l, +c.c]));
+const candles = (s, iv, from, to) => hl({ type: 'candleSnapshot', req: { coin: cn(s), interval: iv, startTime: from, endTime: to || Date.now() } }).then(a => a.map(c => [c.t / 1e3, +c.o, +c.h, +c.l, +c.c]));
 const DAY = 864e5, snapEnd = BASE.QQQ.m[BASE.QQQ.m.length - 1][0] * 1e3;
 async function load(s) {
   const x = mk(s), now = Date.now(), base = BASE[s];
   if (avail && !avail.has(cn(s))) { if (S.key && exOf(s) === 'US') { await td(s); if (!x.err) return; const e = x.err; if (FILE?.s[s]) fromFile(s); if (base || FILE?.s[s]) { x.err = e; x.ver++; return; } } if (FILE?.s[s]) return fromFile(s); if (base) { x.err = ''; return; } return td(s); }
-  let intr = await candles(s, '15m', Math.max(now - 6 * DAY, base ? snapEnd - 2 * DAY : 0)), daily = base ? base.d : [];
+  const ab = Math.max(now - 6 * DAY, base ? snapEnd - 2 * DAY : 0); let intr = await candles(s, '15m', ab), daily = base ? base.d : [];
   if (base) { // Maßstab (nur Index) und Aktiensplits prüfen
     const ref = new Map(base.m.map(b => [b[0], b[4]])); let hit = intr.filter(b => ref.has(b[0])).pop();
     if (!hit) { const o = await candles(s, '15m', snapEnd - 2 * DAY).catch(() => []); hit = o.filter(b => ref.has(b[0])).pop(); }
@@ -216,7 +216,7 @@ async function load(s) {
     if (daily.length && now - snapEnd > 5 * DAY) { const half = (await candles(s, '30m', snapEnd - DAY)).filter(b => !sess().open || Engine.ny(b[0]).d !== sess().d).map(b => HLI[s] ? [b[0], ...b.slice(1).map(v => v * IK[s])] : b); daily = Engine.mergeDaily(daily, half); }
   }
   if (!daily.length) { const [old, half] = [await candles(s, '1d', now - 330 * DAY), await candles(s, '30m', now - 104 * DAY)]; const h = Engine.mergeDaily([], half), first = h[0]?.[0] || '9'; daily = [...old.map(b => [new Date(b[0] * 1e3).toISOString().slice(0, 10), ...b.slice(1)]).filter(b => b[0] < first && Engine.dayEnd(b[0])), ...h]; const c = Engine.ny(now / 1e3).d; daily = daily.filter(b => b[0] !== c || !sess().open); }
-  x.d = daily; if (base && daily.length) for (const b of base.m.slice(-26 * 6)) x.m.set(b[0], b); for (const b of intr) x.m.set(b[0], b); x.src = 'live'; x.err = ''; x.ver++;
+  x.d = daily; x.ab = ab; if (base && daily.length) { const von = Math.min(base.m[Math.max(0, base.m.length - 26 * 6)][0], (depotAb(s) - DAY) / 1e3); for (const b of base.m) if (b[0] >= von) x.m.set(b[0], b); if (ab <= snapEnd) x.ab = base.m[0][0] * 1e3; } for (const b of intr) x.m.set(b[0], b); x.src = 'live'; x.err = ''; x.ver++;
 }
 // ---------- Kursdatei der Webseite (verzögert, wird vom Server alle rund 15 Minuten erneuert) ----------
 async function getFile() {
@@ -247,22 +247,23 @@ let booting = false;
 async function boot() { // Kursliste und Kerzen laden, klappt auch nachträglich, wenn das Netz erst später da ist
   if (booting || avail) return; booting = true;
   try { const m = await hl({ type: 'allMids', dex: DEX }); avail = new Set(Object.keys(m)); mids(m); if (conn !== 'live') conn = 'poll'; if ($('am').textContent === NOLIVE) say(''); $('tl').innerHTML = [...avail].map(c => c.slice(4)).filter(s => !Object.values(HLI).includes(s)).map(s => `<option value="${esc(s)}">${esc(nm(s))}</option>`).join(''); } catch { conn = 'off'; say(NOLIVE); }
-  if (avail) { await reload(); sortList(); alarm(); armed = true; }
+  if (avail) { await reload(); sortList(); depotAlle(true); alarm(); armed = true; depotNach(); }
   booting = false;
 }
-async function reload() { await getFile(); for (const s of new Set(['QQQ', S.sel, 'SPY', ...S.watch])) { try { await load(s); } catch { mk(s).err = 'Laden fehlgeschlagen'; } dirty = true; if (s === S.sel) detail(); await sleep(140); } }
+async function reload() { await getFile(); for (const s of new Set(['QQQ', S.sel, 'SPY', ...S.watch, ...depotOffen()])) { try { await load(s); } catch { mk(s).err = 'Laden fehlgeschlagen'; } dirty = true; if (s === S.sel) detail(); await sleep(140); } }
 let filling = false;
 async function refresh() { // nach einer Pause fehlende Kerzen nachladen, erst danach wieder Alarm geben
-  if (filling || booting) return; if (!avail) return boot(); filling = true; armed = false; await reload(); filling = false; sortList(); armed = true;
+  if (filling || booting) return; if (!avail) return boot(); filling = true; armed = false; await reload(); filling = false; sortList(); depotAlle(true); armed = true; depotNach();
 }
-function start() { all().forEach(mk); if (!S.watch.includes(S.sel)) S.sel = S.watch[0]; ui(); head(); sortList(); detail(true); connect(); boot(); }
+function start() { depotDabei(); all().forEach(mk); if (!S.watch.includes(S.sel)) S.sel = S.watch[0]; ui(); head(); sortList(); detail(true); depotUi(); connect(); boot(); }
 let away = 0; // iOS hält die Seite im Hintergrund an: Verbindung danach neu aufbauen
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { away = Date.now(); return; }
   lock(); if (away && Date.now() - away > 20000) { conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); refresh(); } away = 0;
 });
 addEventListener('online', () => refresh());
-setInterval(() => { head(); if (dirty && !document.hidden) { dirty = false; rows(); detail(); } if (armed) alarm(); }, 1000);
+setInterval(() => { head(); if (dirty && !document.hidden) { dirty = false; rows(); detail(); depotUi(); } if (armed) { alarm(); depotWach(); } }, 1000);
+setInterval(() => { if (armed && !filling && !nachLauf) depotAlle(); }, 5000);
 setInterval(() => { if (ws?.readyState === 1) ws.send('{"method":"ping"}'); if (conn === 'live' && Date.now() - lastMsg > 45000) { conn = 'poll'; ws.close(); } }, 20000);
 setInterval(async () => { if (conn === 'live' || document.hidden) return; if (!avail) return boot(); try { mids(await hl({ type: 'allMids', dex: DEX })); if (conn !== 'live') conn = 'poll'; } catch { conn = 'off'; } }, 10000);
 setInterval(async () => { if (document.hidden) return; await getFile(); for (const s of S.watch) { if (!st[s] || !sess(Date.now(), exOf(s)).open) continue; if (st[s].src === 'td' || (avail && !avail.has(cn(s)))) { if (S.key) { await load(s); await sleep(8000); } } else if (conn !== 'live' || st[s].err) try { await load(s); await sleep(200); } catch {} } }, 120000);
@@ -293,7 +294,7 @@ async function addStock() {
     if (avail && !avail.has(cn(s)) && !S.key && !BASE[s] && !FILE?.s[s]) { $('kd').open = true; return say(`„${raw.trim()}“ gibt es bei Hyperliquid nicht. Prüfe das Kürzel. ${WEB ? 'Fehlende Aktien, auch deutsche, lassen sich in der Projektdatei aktien.json ergänzen. Für US-Aktien geht auch ein eigener Schlüssel, das Feld dafür steht unter dem Scanner.' : 'Bei anderen US-Aktien hilft ein eigener Schlüssel, das Feld dafür steht unter dem Scanner.'}`); }
     mk(s); if (avail) try { await load(s); } catch { st[s].err = 'Laden fehlgeschlagen'; }
     if (st[s].err && !BASE[s]) { const m = st[s].err; delete st[s]; return say(`${s} konnte ich nicht hinzufügen: ${m}.`); }
-    S.watch = [...S.watch, s]; S.mine = [...S.mine, s]; sub(s); show(`${s}${nm(s) ? ' (' + nm(s) + ')' : ''} ist jetzt in deiner Liste.`);
+    S.watch = [...S.watch, s]; S.mine = [...S.mine, s]; depotDabei(); sub(s); show(`${s}${nm(s) ? ' (' + nm(s) + ')' : ''} ist jetzt in deiner Liste.`);
   } finally { adding = false; $('addb').disabled = false; }
 }
 act('tick', 'addb', addStock);
@@ -305,28 +306,92 @@ function bell() { $('alarm').setAttribute('aria-pressed', S.alarm); $('alarm').t
 $('alarm').addEventListener('click', async () => { S.alarm = !S.alarm; save(); bell(); lock(); if (S.alarm) { beep(); let p = 'x'; try { p = await Notification.requestPermission(); } catch {} toast(p === 'granted' ? 'Alarm an: Ton und Mitteilung, solange die Seite offen ist.' : IOS && !APP ? 'Alarm an: Ton und Hinweis, solange diese Seite sichtbar ist. Für Mitteilungen lege sie zuerst auf den Home-Bildschirm.' : 'Alarm an: Ton und Hinweis auf dieser Seite. Mitteilungen erlaubt dein Browser hier nicht.'); } });
 $('acct').addEventListener('change', e => { S.acct = Math.max(100, +e.target.value.replace(/[^\d]/g, '') || 10000); e.target.value = nf(S.acct, 0); save(); detail(); runBt(); }); $('risk').addEventListener('change', e => { S.risk = +e.target.value; save(); detail(); });
 act('key', 'kfb', async () => { S.key = $('key').value.trim(); save(); toast(S.key ? 'Schlüssel gespeichert.' : 'Schlüssel gelöscht.'); if (avail) for (const s of S.watch) if (!avail.has(cn(s)) && exOf(s) === 'US') { await load(s); if (S.key && st[s].src !== 'td') { say(`${s}: ${st[s].err || 'Mit diesem Schlüssel kommen keine Kurse'}.`); st[s].err = ''; } } sortList(); detail(); });
-act('q', 'askb', () => { const q = judge(S.sel), f = $('q').value.trim() || $('q').placeholder; const t = `${f}\n\nAktie: ${S.sel}${nm(S.sel) ? ' (' + nm(S.sel) + ')' : ''}, Richtung ${S.side > 0 ? 'Long' : 'Short'}, Stand ${new Date().toLocaleString('de-DE')}\n` + (q ? `Kurs ${nf(st[S.sel].px ?? q.price)} $, EMA 9 ${nf(q.f.e9)}, EMA 21 ${nf(q.f.e21)}, EMA 50 ${nf(q.f.e50)}, Tagesspanne ${nf(q.f.adr, 1)} %\n` + explain(S.sel, q).map(([a, b, d, z]) => `- ${b}: ${(a ?? z) ? 'ja' : 'nein'} (${d})`).join('\n') : '') + `\n\nPrüfe das anhand dieser Rücksetzer-Regel (Rücksetzer an EMA 9 oder 21, Rückeroberung, 15-Minuten-Hoch, Stop am Tagestief).${S.prof === 'ay' ? ' Der Stop darf bis zu einer Tagesspanne entfernt sein, höchstens 8 %. Verkauft wird beim ersten Tagesschluss unter der EMA 21.' : ''} Antworte kurz auf Deutsch und nenne auch Gegenargumente. Keine Anlageberatung.`; window.open('https://claude.ai/new?q=' + encodeURIComponent(t), '_blank', 'noopener'); });
+act('q', 'askb', () => { const q = judge(S.sel), f = $('q').value.trim() || $('q').placeholder; const t = `${f}\n\nAktie: ${S.sel}${nm(S.sel) ? ' (' + nm(S.sel) + ')' : ''}, Richtung ${S.side > 0 ? 'Long' : 'Short'}, Stand ${new Date().toLocaleString('de-DE')}\n` + (q ? `Kurs ${nf(st[S.sel].px ?? q.price)} $, EMA 9 ${nf(q.f.e9)}, EMA 21 ${nf(q.f.e21)}, EMA 50 ${nf(q.f.e50)}, Tagesspanne ${nf(q.f.adr, 1)} %\n` + explain(S.sel, q).map(([a, b, d, z]) => `- ${b}: ${(a ?? z) ? 'ja' : 'nein'} (${d})`).join('\n') : '') + `\n\nPrüfe das anhand dieser Rücksetzer-Regel (Rücksetzer an EMA 9 oder 21, Rückeroberung, 15-Minuten-Hoch, Stop am Tagestief).${S.prof === 'ay' ? ' Die Tagesspanne muss im Schnitt mindestens 5 % betragen. Der Stop darf bis zu einer Tagesspanne entfernt sein, höchstens 8 %. Verkauft wird beim ersten Tagesschluss unter der EMA 21.' : ''} Antworte kurz auf Deutsch und nenne auch Gegenargumente. Keine Anlageberatung.`; window.open('https://claude.ai/new?q=' + encodeURIComponent(t), '_blank', 'noopener'); });
 new ResizeObserver(() => { draw(); drawBt(); drawMc(); }).observe(document.body);
+
+// ---------- Übungsdepot: kauft und verkauft ohne echtes Geld nach denselben Regeln wie der Rücktest ----------
+const DK = 'ay-depot-1', jetzt = () => Math.floor(Date.now() / 1e3); let DP; try { DP = JSON.parse(localStorage.getItem(DK)); } catch {}
+const depotNeu = () => ({ v: 1, t0: jetzt(), acct: S.acct, risk: S.risk, q0: null, z: {}, tr: [], w: {} }); if (!DP?.z || !Array.isArray(DP.tr)) DP = depotNeu();
+const depotSave = () => { try { localStorage.setItem(DK, JSON.stringify(DP)); } catch {} };
+function depotOffen(p) { return [...new Set(Object.entries(DP.z).filter(([k, z]) => z.pos && (!p || k.startsWith(p + '|'))).map(([k]) => k.split('|')[1]))]; }
+function depotAb(s) { let t = Infinity; for (const p in PROF) { const z = DP.z[p + '|' + s]; if (z) t = Math.min(t, z.last * 1e3); } return t; } // so weit zurück braucht das Depot Kerzen
+function depotDabei() { let n = 0; for (const p in PROF) { for (const s of S.watch) if (!DP.z[p + '|' + s]) { DP.z[p + '|' + s] = { last: jetzt() }; n = 1; } for (const k in DP.z) if (k.startsWith(p + '|') && !DP.z[k].pos && !S.watch.includes(k.split('|')[1])) { delete DP.z[k]; n = 1; } } if (n) depotSave(); }
+const depotStand = {}; let nachLauf = false;
+const depotFehlt = s => { const x = st[s], ab = Math.max(depotAb(s) - DAY, Date.now() - 51 * DAY); return x?.src === 'live' && x.ab > ab ? ab : 0; }; // Kerzen zwischen letztem Besuch und dem, was schon geladen ist
+async function depotNach() { // nach längerer Pause: ältere Kerzen gedrosselt holen, sonst sperrt die Kursquelle
+  if (nachLauf) return; const L = [...new Set([...S.watch, ...depotOffen()])].filter(depotFehlt); if (!L.length) return; nachLauf = true; depotUi();
+  for (const s of L) { const ab = depotFehlt(s), x = st[s]; if (!ab) continue; const bis = x.ab; try { for (const b of await candles(s, '15m', ab, bis)) if (!x.m.has(b[0])) x.m.set(b[0], b); x.ab = ab; x.ver++; } catch {} await sleep((20 + (bis - ab) / DAY * 1.6) * 70); }
+  nachLauf = false; depotAlle(true); depotUi();
+}
+function depotLauf(s) { // neue abgeschlossene Viertelstunden einer Aktie abarbeiten
+  const c = calc(s), x = st[s]; if (!c?.last || !['live', 'file', 'td'].includes(x.src) || depotFehlt(s)) return []; const ex = exOf(s), lim = x.src === 'file' ? x.at : jetzt() - 10, m = c.bars.filter(b => b[0] + 900 <= lim); if (!m.length) return [];
+  const L = Engine.ny(m[m.length - 1][0], ex).d, n = Engine.ny(lim, ex), offen = n.d > L || n.m >= Engine.dayEnd(L, ex) ? '' : L, key = m[m.length - 1][0] + offen; if (depotStand[s] === key) return []; depotStand[s] = key;
+  const D = { d: c.daily.filter(q => q[0] <= L), m, ex }, ev = [];
+  for (const p in PROF) {
+    const z = DP.z[p + '|' + s]; if (!z) continue; const alt = z.pos?.t, out = [], P = { ...Engine.DEF, ...PROF[p], partR: 3 };
+    Engine.walk(s, D, 1, P, d => market(d, ex === 'DE'), z, out, { offen, luecke: true, ende: d => Date.parse(d + (ex === 'DE' ? 'T16:30Z' : 'T21:00Z')) / 1e3 });
+    for (const t of out) { DP.tr.push({ ...t, p }); for (const k in DP.w) if (k.startsWith(p + '|' + s + '|')) delete DP.w[k]; if (t.t !== alt) ev.push({ p, s, kauf: t }); ev.push({ p, s, verkauf: t }); }
+    if (z.pos && z.pos.t !== alt) ev.push({ p, s, kauf: z.pos });
+  }
+  return ev;
+}
+function depotAlle(nach) {
+  depotDabei(); if (DP.q0 == null && st.QQQ?.src === 'live' && st.QQQ.px) { DP.q0 = st.QQQ.px; depotSave(); }
+  const da = new Set([...S.watch, ...depotOffen()]), ev = []; let lief = 0; for (const s of da) { const v = depotStand[s]; ev.push(...depotLauf(s)); if (depotStand[s] !== v) lief = 1; } if (!lief) return; depotSave(); depotUi();
+  const mein = ev.filter(e => e.p === S.prof), k = mein.filter(e => e.kauf).length, v = mein.filter(e => e.verkauf); if (!mein.length) return;
+  if (nach) return toast(`Übungsdepot nachgetragen: ${k} ${k === 1 ? 'Kauf' : 'Käufe'}, ${v.length} ${v.length === 1 ? 'Verkauf' : 'Verkäufe'}.`);
+  const T = mein.map(e => e.kauf ? `${e.s} gekauft zu ${usd(e.kauf.entry, e.s)}` : `${e.s} verkauft zu ${usd(e.verkauf.exit, e.s)} (${e.verkauf.why}), ${sg(e.verkauf.r)} R`).join('. '); toast('Übungsdepot: ' + T + '.'); if (S.alarm && v.length) { beep(); notify('Übungsdepot: ' + T + '.'); }
+}
+const depotEma = (p, z) => ({ ...Engine.DEF, ...PROF[p] }).trail === 9 && z.pos.over9 ? 9 : 21;
+function depotLage(p, s) { // was mit einer offenen Position gerade zu tun ist
+  const z = DP.z[p + '|' + s], c = calc(s), x = st[s], ex = exOf(s), px = pxOf(s) ?? z.pos.entry, n = depotEma(p, z), ema = c?.f ? c.f['e' + n] : null, se = sess(Date.now(), ex), frisch = se.open && x?.px && c?.last === se.d, m = Engine.ny(Date.now() / 1e3, ex).m, teil = { ...Engine.DEF, ...PROF[p] }.part;
+  const lage = frisch && px <= z.pos.stop ? 'stop' : frisch && teil && !z.pos.partDone && px >= z.pos.target ? 'ziel' : frisch && ema && m >= Engine.dayEnd(se.d, ex) - 15 && px < ema ? 'schluss' : 'halten';
+  return { pos: z.pos, px, ema, n, lage, r: z.pos.r + z.pos.left * (px * (1 - Engine.DEF.slip / 100) - z.pos.entry) / z.pos.R };
+}
+function depotWach() { // Verkaufshinweise, je Position und Tag einmal
+  for (const s of depotOffen(S.prof)) { const q = depotLage(S.prof, s); if (q.lage === 'halten') continue; const k = [S.prof, s, q.lage, Engine.ny(Date.now() / 1e3, exOf(s)).d].join('|'); if (DP.w[k]) continue; DP.w[k] = 1; depotSave();
+    const t = `Übungsdepot, ${s}: ` + { stop: `Stop ${usd(q.pos.stop, s)} erreicht, verkaufen.`, ziel: `3 R erreicht, 15 % verkaufen.`, schluss: `kurz vor Schluss unter der EMA ${q.n} (${usd(q.ema, s)}). Heute zum Schluss verkaufen.` }[q.lage]; toast(t); if (S.alarm) { beep(); notify(t); } }
+}
+function depotKonto(p) { // Reihenfolge wie im Rücktest: Risiko je Trade, Obergrenze je Aktie, kein Kredit
+  const cap = (PROF[p].maxPos || Engine.DEF.maxPos) / 100, zu = DP.tr.filter(t => t.p === p), auf = depotOffen(p).map(s => ({ s, ...depotLage(p, s) })), ev = [];
+  for (const t of zu) ev.push([t.t, 1, t], [t.t2, 0, t]); for (const q of auf) ev.push([q.pos.t, 1, q.pos]); ev.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  let k = DP.acct, inv = 0; const sz = new Map(); for (const [, kauf, t] of ev) { if (kauf) { const g = k * Math.min(DP.risk / t.width, cap); if (inv + g > k * 1.0001) continue; sz.set(t, g); inv += g; } else if (sz.has(t)) { const g = sz.get(t); inv -= g; k += g * t.width / 100 * t.r; } }
+  let wert = k; for (const q of auf) { q.sz = sz.get(q.pos) || 0; wert += q.sz * q.pos.width / 100 * q.r; } return { zu, auf, wert, inv, k, sz, r: zu.reduce((x, t) => x + t.r, 0) + auf.reduce((x, q) => x + q.r, 0) };
+}
+let UP = S.prof; const uz = t => { const d = new Date(t * 1e3); return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
+function setze(id, h) { const e = $(id); if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
+function depotUi() {
+  const K = depotKonto(UP), pr = 100 * (K.wert / DP.acct - 1), v = K.zu.filter(t => t.r <= 0).length, q = DP.q0 && st.QQQ?.px ? 100 * (st.QQQ.px / DP.q0 - 1) : null, n = K.zu.length, start = uz(DP.t0);
+  $('uh').textContent = !n && !K.auf.length ? 'Übungsdepot: noch kein Kauf' : `Übungsdepot: ${sg(pr)} % seit ${dt(new Date(DP.t0 * 1e3).toISOString().slice(0, 10))}`;
+  setze('uk', [['Depotwert', nf(K.wert, 0) + ' $', `Start mit ${nf(DP.acct, 0)}\u00a0$`], ['Offen', K.auf.length, `${nf(100 * K.inv / K.k, 0)} % investiert`], ['Abgeschlossen', n, n ? `davon ${v} mit Verlust` : 'noch keiner'], ['Ergebnis', sg(K.r) + ' R', q == null ? 'Vergleich mit QQQ folgt' : `QQQ seit Start ${sg(q)} %`]].map(a => `<div><span>${a[0]}</span><b>${a[1]}</b><span>${a[2]}</span></div>`).join(''));
+  const W = { stop: 'Stop erreicht, verkaufen', ziel: '3 R erreicht, 15 % verkaufen', schluss: 'Heute zum Schluss verkaufen', halten: 'Halten' };
+  setze('uo', K.auf.length ? K.auf.sort((a, b) => (a.lage === 'halten') - (b.lage === 'halten') || b.r - a.r).map(o => `<article><div><b>${esc(o.s)}</b> <span class="mut">${esc(nm(o.s) || '')}</span></div><div class="ur"><b>${sg(o.r)} R</b> <span class="mut">${sg(100 * (o.px / o.pos.entry - 1))} %</span></div><p>Kauf ${uz(o.pos.t)} zu ${usd(o.pos.entry, o.s)}, jetzt ${usd(o.px, o.s)}. Stop ${usd(o.pos.stop, o.s)}${o.ema ? `, EMA ${o.n} ${usd(o.ema, o.s)}` : ''}. ${o.sz ? `Einsatz ${nf(o.sz, 0)}\u00a0$.` : 'Kein Geld mehr frei, zählt nur beim Ergebnis in R.'}</p><span class="us${o.lage === 'halten' ? '' : ' los'}">${W[o.lage]}</span></article>`).join('') : `<p class="mut">Zurzeit keine offene Position. Das Depot prüft seit ${start} Uhr jede Viertelstunde alle ${S.watch.length} Aktien deiner Liste.</p>`);
+  $('ud').hidden = !n; if (n) { $('us').textContent = `${n} ${n === 1 ? 'abgeschlossener Trade' : 'abgeschlossene Trades'}`; setze('ub', [...K.zu].sort((a, b) => b.t2 - a.t2).map(t => `<tr><td>${uz(t.t)}</td><td>${esc(t.sym)}</td><td>${nf(t.entry)}</td><td>${nf(t.exit)}</td><td><b>${sg(t.r, 2)} R</b></td><td>${uz(t.t2)}, ${t.why}</td></tr>`).join('')); }
+  const an = Object.keys(PROF).filter(p => p !== UP).map(p => { const k = depotKonto(p); return `${PN[p]} ${sg(100 * (k.wert / DP.acct - 1))} % (${k.zu.length + k.auf.length} ${k.zu.length + k.auf.length === 1 ? 'Kauf' : 'Käufe'})`; });
+  $('un').textContent = `${nachLauf ? 'Die Seite trägt gerade verpasste Tage nach. ' : ''}Im selben Zeitraum: ${an.join(', ')}. Risiko ${nf(DP.risk, 1)} % pro Trade, höchstens ${PROF[UP].maxPos || Engine.DEF.maxPos} % je Aktie, kein Kredit, Beträge ohne Währungsumrechnung. Aussagekräftig wird das Ergebnis erst nach etwa 100 abgeschlossenen Trades.`;
+}
+seg('up', () => UP, v => { UP = v; depotUi(); });
+{ let sicher = 0; $('ux').addEventListener('click', () => { if (Date.now() - sicher > 6000) { sicher = Date.now(); $('ux').textContent = 'Wirklich alles löschen?'; setTimeout(() => { $('ux').textContent = 'Depot neu starten'; sicher = 0; }, 6000); return; } sicher = 0; $('ux').textContent = 'Depot neu starten'; DP = depotNeu(); for (const s in depotStand) delete depotStand[s]; depotDabei(); depotSave(); depotUi(); toast(`Das Übungsdepot startet neu mit ${nf(DP.acct, 0)} $.`); }); }
 
 // ---------- Rücktest ----------
 const SELL = { std: { part: 15, partR: 3 }, h1: { part: 50, partR: 1 }, r1: { part: 100, partR: 1 }, r2: { part: 100, partR: 2 }, p3: { part: 100, pct: 3 }, d3: { part: 0, days: 3 }, d1: { part: 0, days: 1 }, t3: { part: 100, partR: 2, days: 3, trail: 0 }, ema: { part: 0 } }, PRE = ay => ay ? { sell: 'ema', trail: 21, w: 1 } : { sell: 'std', trail: 9, w: .5 };
 const BT = { side: 1, prof: 'ay', stop: 'lod', risk: .3, t: 'q', n: 20, ...PRE(true) }, BD = Object.fromEntries(BTS.map(s => [s, { d: Engine.mergeDaily(BASE[s].d, BASE[s].m), m: BASE[s].m, ix: IXS[idxOf(s)] || BASE[idxOf(s)].d }])), BQ = Engine.mergeDaily(BASE.QQQ.d, BASE.QQQ.m); let bt = [], bs, LX, LXp;
-function lang() { // langer Zeitraum und 14 Zusatzaktien: erst auspacken, wenn sie gebraucht werden
-  return LXp ??= (async () => {
-    let b; if (WEB) { const r = await fetch('lang.bin'); if (!r.ok) throw new Error('lang.bin'); b = await r.arrayBuffer(); } else b = Uint8Array.from(atob($('lang').textContent.trim()), c => c.charCodeAt(0));
-    const u = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), hl = new DataView(u.buffer).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(u.subarray(4, 4 + hl))); let p = 4 + hl;
-    const v = () => { let n = 0, k = 1, c; do { c = u[p++]; n += (c & 127) * k; k *= 128; } while (c > 127); return n % 2 ? -(n + 1) / 2 : n / 2; };
-    const ser = (t, unit, f, key) => { const n = v(), T = []; for (let i = 0; i < n; i++) T.push(key(t += v() * unit)); const C = [0, 1, 2, 3].map(() => Array.from({ length: n }, v)); let q = 0; return T.map((k, i) => { const o = q + C[0][i], c = o + C[3][i]; q = c; return [k, o / f, (Math.max(o, c) + C[1][i]) / f, (Math.min(o, c) - C[2][i]) / f, c / f]; }); };
-    const L = { from: H.from, l: {}, q: {}, ix: {} }, iso = n => new Date(n * 864e5).toISOString().slice(0, 10), t = x => x;
-    for (const [s, f, x] of H.s) { const d = ser(Date.parse(H.d0 + 'T00:00Z') / 864e5, 1, f, iso); if (IXN[s]) { L.ix[s] = d; continue; } L.l[s] = { d, m: ser(H.h0, 1800, f, t) }; if (x) L.q[s] = { d, m: ser(H.q0, 900, f, t) }; }
-    for (const g of [L.l, L.q]) for (const s in g) g[s].ix = L.ix[idxOf(s)]; L.Q = L.ix.QQQ; return LX = L;
-  })().catch(e => { LXp = null; throw e; });
+async function auspacken(b) {
+  const u = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), hl = new DataView(u.buffer).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(u.subarray(4, 4 + hl))); let p = 4 + hl;
+  const v = () => { let n = 0, k = 1, c; do { c = u[p++]; n += (c & 127) * k; k *= 128; } while (c > 127); return n % 2 ? -(n + 1) / 2 : n / 2; };
+  const ser = (t, unit, f, key) => { const n = v(), T = []; for (let i = 0; i < n; i++) T.push(key(t += v() * unit)); const C = [0, 1, 2, 3].map(() => Array.from({ length: n }, v)); let q = 0; return T.map((k, i) => { const o = q + C[0][i], c = o + C[3][i]; q = c; return [k, o / f, (Math.max(o, c) + C[1][i]) / f, (Math.min(o, c) - C[2][i]) / f, c / f]; }); };
+  const L = { from: H.from, l: {}, q: {}, ix: {} }, iso = n => new Date(n * 864e5).toISOString().slice(0, 10), t = x => x;
+  for (const [s, f, x] of H.s) { const d = ser(Date.parse(H.d0 + 'T00:00Z') / 864e5, 1, f, iso); if (IXN[s]) { L.ix[s] = d; continue; } L.l[s] = { d, m: ser(H.h0, 1800, f, t) }; if (x) L.q[s] = { d, m: ser(H.q0, 900, f, t) }; }
+  L.Q = L.ix.QQQ; return L;
 }
+const holen = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.arrayBuffer(); };
+let LZ, LZp; const lang = () => LXp ??= (async () => LX = await auspacken(WEB ? await holen('lang.bin') : Uint8Array.from(atob($('lang').textContent.trim()), c => c.charCodeAt(0))))().catch(e => { LXp = null; throw e; }); // langer Zeitraum und 14 Zusatzaktien: erst auspacken, wenn sie gebraucht werden
+const zufall = () => LZp ??= (async () => LZ = await auspacken(await holen((WEB ? '' : 'https://yarayan.github.io/Borsen-Scanner/') + 'zufall.bin')))().catch(e => { LZp = null; throw e; }); // 100 ausgeloste Aktien
 const held = (d, from) => { const i = d.findIndex(x => x[0] >= from); return i > 0 ? 100 * (d[d.length - 1][4] / d[i - 1][4] - 1) : null; };
 function runBt() {
-  const long = BT.t === 'l', big = long || BT.n === 34;
-  if (big && !LX) { $('bh').textContent = 'Lade die zusätzlichen Kurse …'; lang().then(runBt, () => { BT.t = 'q'; BT.n = 20; btUps.forEach(f => f()); runBt(); toast(WEB && !navigator.onLine ? 'Die zusätzlichen Kurse brauchen beim ersten Mal eine Verbindung.' : 'Die zusätzlichen Kurse ließen sich nicht laden. Dafür braucht es einen aktuellen Browser, am iPhone ab iOS 16.4.'); }); return; }
-  const from = long ? LX.from : '2026-10-01', D = long ? (BT.n === 34 ? LX.l : Object.fromEntries(BTS.map(s => [s, LX.l[s]]))) : BT.n === 34 ? { ...BD, ...LX.q } : BD, Q = long ? LX.Q : BQ, orT = long ? 'Tief der 1. Stunde' : '15-Min-Tief';
+  const long = BT.t === 'l', los = BT.n === 100, big = long || BT.n !== 20, X = los ? LZ : LX;
+  if (big && !X) { $('bh').textContent = los ? 'Lade die 100 ausgelosten Aktien …' : 'Lade die zusätzlichen Kurse …'; (los ? zufall : lang)().then(runBt, () => { BT.t = 'q'; BT.n = 20; btUps.forEach(f => f()); runBt(); toast(los || (WEB && !navigator.onLine) ? 'Die zusätzlichen Kurse brauchen beim ersten Mal eine Verbindung.' : 'Die zusätzlichen Kurse ließen sich nicht laden. Dafür braucht es einen aktuellen Browser, am iPhone ab iOS 16.4.'); }); return; }
+  const from = long ? X.from : '2026-10-01', D = los ? (long ? LZ.l : LZ.q) : long ? (BT.n === 34 ? LX.l : Object.fromEntries(BTS.map(s => [s, LX.l[s]]))) : BT.n === 34 ? { ...BD, ...LX.q } : BD, Q = long ? X.Q : BQ, orT = long ? 'Tief der 1. Stunde' : '15-Min-Tief';
   bt = Engine.backtest(D, Q, from, BT.side ? [BT.side] : [1, -1], { ...Engine.DEF, ...PROF[BT.prof], partR: 3, pct: 0, days: 0, trail: BT.trail, ...SELL[BT.sell], stopMode: BT.stop, stopAdr: BT.w, stopMax: (BT.prof === 'ay' ? 8 : 10) * BT.w });
   bs = Engine.stats(bt); const mx = PROF[BT.prof].maxPos || Engine.DEF.maxPos, K = Engine.account(bt, D, Q.map(x => x[0]).filter(d => d >= from), BT.risk, mx); $('bst').querySelector('[data-v=or]').textContent = orT; $('btr').querySelectorAll('button').forEach(b => b.disabled = BT.sell === 't3' || BT.sell === 'd1');
   $('bwv').textContent = nf(BT.w, 1) + '-fach'; $('brv').textContent = nf(BT.risk, 1) + ' %';
@@ -334,7 +399,7 @@ function runBt() {
   $('bh').textContent = !bs.n ? 'Nachgerechnet: kein einziges Signal' : `Nachgerechnet: ${nf(bs.n, 0)} ${pl(bs.n)}, ${nf(bs.loss, 0)} Verluste, ${z >= 0 ? 'plus' : 'minus'} ${nf(Math.abs(z), 1)} R`;
   $('bk').innerHTML = [['Verlustquote', bs.n ? nf(100 - bs.rate, 0) + ' %' : '–', 'Beitrag: 70 %'], ['Gewinner im Schnitt', bs.win ? sg(bs.avgW) + ' R' : '–', 'nötig für null: ' + (bs.win ? nf(-bs.avgL * bs.loss / bs.win, 1) + ' R' : '–')], ['Wirkung aufs Konto', bs.n ? sg(K.ret) + ' %' : '–', bs.n ? `größter Rückgang ${sg(K.dd)} %` : '–'], ['Längste Verlustserie', bs.streak, 'Trades hintereinander']].map(a => `<div><span>${a[0]}</span><b>${a[1]}</b><span>${a[2]}</span></div>`).join('');
   const tab = () => { $('bb').innerHTML = bt.map(t => `<tr><td>${DT(t.d)}</td><td>${t.sym}${BT.side ? '' : t.side > 0 ? ' Long' : ' Short'}</td><td>${nf(t.entry)}</td><td>${nf(t.stop)}</td><td>${nf(t.width, 1)} %</td><td><b>${sg(t.r, 2)} R</b></td><td>${t.why}</td></tr>`).join(''); }; $('btd').ontoggle = () => { if ($('btd').open) tab(); }; if ($('btd').open || !big) tab();
-  $('bn').textContent = `${BT.side > 0 ? 'Kaufsignale' : BT.side < 0 ? 'Leerverkaufssignale' : 'Kauf- und Leerverkaufssignale'} vom ${long ? '1. Mai 2024' : '1. Oktober'} bis ${asofDE}, offene Positionen zum letzten Schluss bewertet. ${bs.n ? `Aus ${nf(S.acct, 0)}\u00a0$ wären rechnerisch ${nf(S.acct * (1 + K.ret / 100), 0)}\u00a0$ geworden, bei ${nf(BT.risk, 1)} % Risiko pro Trade, höchstens ${mx} % je Aktie und ohne Kredit. ` : ''}${bs.best ? `Bester Trade: ${bs.best.sym} mit ${sg(bs.best.r)} R. ` : ''}${long ? 'Für diesen Zeitraum gibt es nur Stundenkurse. Statt der ersten 15 Minuten zählt die erste Stunde. ' : ''}${K.taken < bs.n ? `Für ${nf(bs.n - K.taken, 0)} Signale wäre kein Geld mehr frei gewesen, sie fehlen in der Kontowirkung. ` : ''}Zum Vergleich: Dieselben Aktien einfach gehalten brachten im Schnitt ${sg(hs.reduce((x, y) => x + y, 0) / hs.length, 0)} %${hs.length < Object.keys(D).length ? ` (${hs.length} der ${Object.keys(D).length} Aktien gab es schon zu Beginn)` : ''}, der Nasdaq-Fonds QQQ ${sg(held(Q, from), 0)} %. ${long ? 'Die Aktien sind aus heutiger Sicht gewählt, das schönt das Ergebnis. ' : ''}${BT.prof === 'ay' ? 'Die AY-Regeln wurden festgelegt, als die Ergebnisse schon bekannt waren. Im Rückblick sieht so eine Auswahl immer besser aus als danach. ' : ''}Wer so lange an den Reglern dreht, bis die Kurve steigt, passt die Regel nur an die Vergangenheit an.`; drawBt(true);
+  $('bn').textContent = `${BT.side > 0 ? 'Kaufsignale' : BT.side < 0 ? 'Leerverkaufssignale' : 'Kauf- und Leerverkaufssignale'} vom ${long ? '1. Mai 2024' : '1. Oktober'} bis ${asofDE}, offene Positionen zum letzten Schluss bewertet. ${bs.n ? `Aus ${nf(S.acct, 0)}\u00a0$ wären rechnerisch ${nf(S.acct * (1 + K.ret / 100), 0)}\u00a0$ geworden, bei ${nf(BT.risk, 1)} % Risiko pro Trade, höchstens ${mx} % je Aktie und ohne Kredit. ` : ''}${bs.best ? `Bester Trade: ${bs.best.sym} mit ${sg(bs.best.r)} R. ` : ''}${long ? 'Für diesen Zeitraum gibt es nur Stundenkurse. Statt der ersten 15 Minuten zählt die erste Stunde. ' : ''}${K.taken < bs.n ? `Für ${nf(bs.n - K.taken, 0)} Signale wäre kein Geld mehr frei gewesen, sie fehlen in der Kontowirkung. ` : ''}Zum Vergleich: Dieselben Aktien einfach gehalten brachten im Schnitt ${sg(hs.reduce((x, y) => x + y, 0) / hs.length, 0)} %${hs.length < Object.keys(D).length ? ` (${hs.length} der ${Object.keys(D).length} Aktien gab es schon zu Beginn)` : ''}, der Nasdaq-Fonds QQQ ${sg(held(Q, from), 0)} %. ${los ? 'Die 100 Aktien sind ausgelost, unter allen US-Aktien mit mindestens 20 Mio. $ Tagesumsatz im April 2024. Sie wurden nicht benutzt, um die Regeln zu finden. Seither verschwundene Firmen fehlen. ' : 'Die Aktien sind aus heutiger Sicht gewählt, das schönt das Ergebnis. Ohne diesen Vorteil rechnet der Knopf „Zufall“. '}${BT.prof === 'ay' ? 'Die Tagesspanne ab 5 % kam nach einem Test mit 327 ausgelosten Aktien dazu. Bei 326 anderen brachte sie im Schnitt 0,3 R pro Trade. Das kann noch Zufall sein. ' : ''}Wer so lange an den Reglern dreht, bis die Kurve steigt, passt die Regel nur an die Vergangenheit an.`; drawBt(true);
 }
 let bts;
 function drawBt(anim) {

@@ -71,38 +71,43 @@ const Engine = (() => {
     return [...m.values()].sort((a, b) => a[0] < b[0] ? -1 : 1);
   }
 
-  function backtest(data, mktDaily, from, sides, P) {
-    const mf = new Map(features(mktDaily).map((f, i, a) => [a[i + 1]?.d, f])); const trades = [];
-    for (const sym in data) {
-      const D = data[sym], daily = D.d, F = D.F ??= features(daily), idx = D.idx ??= new Map(daily.map((x, i) => [x[0], i])), days = D.days ??= splitDays(D.m), R = P.rs ? D.R ??= daily.map((_, i) => rel(daily, i, D.ix)?.diff ?? null) : null;
-      for (const s of sides) {
-        let pos = null;
-        for (const [d, bars] of days) {
-          const i = idx.get(d); if (i == null || i < 25) continue; const f = F[i - 1], today = F[i];
-          const far = b => s > 0 ? b[3] : b[2], near = b => s > 0 ? b[2] : b[3];
-          let entered = false;
-          for (let k = 0; k < bars.length; k++) {
-            const b = bars[k];
-            if (pos) {
-              if (s * (far(b) - pos.stop) <= 0) { const px = s * (b[1] - pos.stop) < 0 ? b[1] : pos.stop; close(pos, px, b[0], 'Stop'); pos = null; continue; }
-              if (P.part && !pos.partDone && s * (near(b) - pos.target) >= 0) { pos.partDone = true; pos.pd = d; pos.pg = P.part / 100 * s * (pos.target / pos.entry - 1); pos.r += P.part / 100 * s * (pos.target - pos.entry) / pos.R; pos.left = 1 - P.part / 100; if (P.part === 100) { close(pos, pos.target, b[0] + bars[1][0] - bars[0][0], 'Ziel erreicht'); pos = null; continue; } }
-              const r = s * (near(b) - pos.entry) / pos.R; if (r > pos.mfe) pos.mfe = r;
-            } else if (!entered && d >= from && k >= 1 && ny(b[0]).m + 15 <= P.lastEntry) {
-              const q = check(f, bars.slice(0, k + 1), mf.get(d), s, P, undefined, R?.[i - 1]);
-              if (q.signal) { const e = q.price * (1 + s * P.slip / 100); pos = { sym, side: s, t: b[0] + 900, d, entry: e, stop: q.stop, R: Math.abs(e - q.stop), left: 1, r: 0, mfe: 0, lname: q.lname, width: 100 * Math.abs(e - q.stop) / e }; pos.target = P.pct ? e * (1 + s * P.pct / 100) : e + s * P.partR * pos.R; pos.n = 0; entered = true; }
-            }
-          }
-          if (pos) { // EMA 9 gilt als Ausstieg, sobald der Kurs einmal jenseits der EMA 9 geschlossen hat; davor (EMA-21-Einstieg) die EMA 21
-            if (++pos.n >= (P.days || Infinity)) { close(pos, today.c, bars[bars.length - 1][0] + 900, P.days === 1 ? 'Tagesschluss' : `Schluss am ${P.days}. Tag`); pos = null; continue; }
-            if (s * (today.c - today.e9) >= 0) pos.over9 = true;
-            const n = P.trail === 9 && pos.over9 ? 9 : 21, e = n === 9 ? today.e9 : today.e21;
-            if (P.trail && s * (today.c - e) < 0) { close(pos, today.c, bars[bars.length - 1][0] + 900, 'Schluss ' + (s > 0 ? 'unter' : 'über') + ' EMA ' + n); pos = null; }
-          }
+  // Eine Aktie Kerze für Kerze durchgehen. z = Zustand (offene Position, letzte Kerze, letzter abgeschlossener Tag), damit das
+  // Übungsdepot später genau dort weitermacht, wo es aufgehört hat. o.offen = heutiger Tag, dessen Schlusskurs noch nicht feststeht
+  function walk(sym, D, s, P, mk, z, out, o = {}) {
+    const ex = D.ex || 'US', daily = D.d, F = D.F ??= features(daily), idx = D.idx ??= new Map(daily.map((x, i) => [x[0], i])), days = D.days ??= splitDays(D.m, ex), R = P.rs ? D.R ??= daily.map((_, i) => rel(daily, i, D.ix)?.diff ?? null) : null;
+    const late = ex === 'US' ? P.lastEntry : EX[ex].end - 30, far = b => s > 0 ? b[3] : b[2], near = b => s > 0 ? b[2] : b[3], from = o.from || '';
+    const close = (px, t, why) => { const p = z.pos, gross = p.side * (px * (1 - p.side * P.slip / 100) - p.entry) / p.R; p.r += p.left * gross; p.exit = px; p.t2 = t; p.why = why; out.push(p); z.pos = null; };
+    for (const d of o.luecke ? daily.map(x => x[0]).filter(d => d > (z.day || '') && (days.has(d) || z.pos)) : days.keys()) {
+      if (z.day && d <= z.day) continue; const i = idx.get(d); if (i == null || i < 25) continue; const f = F[i - 1], today = F[i]; let bars = days.get(d); if (o.luecke && bars && ny(bars[0][0], ex).m !== EX[ex].open) bars = null;
+      if (!bars) { // nur Tageskerze bekannt (lange nicht geöffnet): offene Position damit weiterführen, keine neuen Käufe
+        if (d === o.offen) break; if (!z.pos) { z.day = d; continue; } const b = daily[i], p = z.pos, t = o.ende(d); if (d === p.d) { z.day = d; continue; }
+        if (s * (far(b) - p.stop) <= 0) { close(s * (b[1] - p.stop) < 0 ? b[1] : p.stop, t, 'Stop'); z.day = d; continue; }
+        if (P.part && !p.partDone && s * (near(b) - p.target) >= 0) teil(d);
+      } else for (let k = 0; k < bars.length; k++) {
+        const b = bars[k]; if (z.last && b[0] <= z.last) continue; z.last = b[0]; const pos = z.pos;
+        if (pos) {
+          if (s * (far(b) - pos.stop) <= 0) { close(s * (b[1] - pos.stop) < 0 ? b[1] : pos.stop, b[0], 'Stop'); continue; }
+          if (P.part && !pos.partDone && s * (near(b) - pos.target) >= 0) { teil(d); if (P.part === 100) { close(pos.target, b[0] + (bars[1] ? bars[1][0] - bars[0][0] : 900), 'Ziel erreicht'); continue; } }
+          const r = s * (near(b) - pos.entry) / pos.R; if (r > pos.mfe) pos.mfe = r;
+        } else if (z.ein !== d && d >= from && k >= 1 && ny(b[0], ex).m + 15 <= late) {
+          const q = check(f, bars.slice(0, k + 1), mk(d), s, P, undefined, R?.[i - 1]);
+          if (q.signal) { const e = q.price * (1 + s * P.slip / 100), p = z.pos = { sym, side: s, t: b[0] + 900, d, entry: e, stop: q.stop, R: Math.abs(e - q.stop), left: 1, r: 0, mfe: 0, lname: q.lname, width: 100 * Math.abs(e - q.stop) / e }; p.target = P.pct ? e * (1 + s * P.pct / 100) : e + s * P.partR * p.R; p.n = 0; z.ein = d; }
         }
-        if (pos) { const L = daily[daily.length - 1]; close(pos, L[4], null, 'offen'); }
       }
+      if (d === o.offen) break; z.day = d; const p = z.pos; if (!p) continue;
+      // EMA 9 gilt als Ausstieg, sobald der Kurs einmal jenseits der EMA 9 geschlossen hat; davor (EMA-21-Einstieg) die EMA 21
+      const te = bars ? bars[bars.length - 1][0] + 900 : o.ende(d); if (++p.n >= (P.days || Infinity)) { close(today.c, te, P.days === 1 ? 'Tagesschluss' : `Schluss am ${P.days}. Tag`); continue; }
+      if (s * (today.c - today.e9) >= 0) p.over9 = true;
+      const n = P.trail === 9 && p.over9 ? 9 : 21, e = n === 9 ? today.e9 : today.e21;
+      if (P.trail && s * (today.c - e) < 0) close(today.c, te, 'Schluss ' + (s > 0 ? 'unter' : 'über') + ' EMA ' + n);
     }
-    function close(p, px, t, why) { const gross = p.side * (px * (1 - p.side * P.slip / 100) - p.entry) / p.R; p.r += p.left * gross; p.exit = px; p.t2 = t; p.why = why; trades.push(p); }
+    function teil(d) { const p = z.pos; p.partDone = true; p.pd = d; p.pg = P.part / 100 * s * (p.target / p.entry - 1); p.r += P.part / 100 * s * (p.target - p.entry) / p.R; p.left = 1 - P.part / 100; }
+    return z;
+  }
+  const fin = (p, px, P) => { p.r += p.left * p.side * (px * (1 - p.side * P.slip / 100) - p.entry) / p.R; p.exit = px; p.t2 = null; p.why = 'offen'; return p; };
+  function backtest(data, mktDaily, from, sides, P) {
+    const mf = new Map(features(mktDaily).map((f, i, a) => [a[i + 1]?.d, f])), trades = [];
+    for (const sym in data) for (const s of sides) { const z = walk(sym, data[sym], s, P, d => mf.get(d), {}, trades, { from }); if (z.pos) { const d = data[sym].d; trades.push(fin(z.pos, d[d.length - 1][4], P)); } }
     trades.sort((a, b) => a.t - b.t || (a.sym < b.sym ? -1 : 1)); return trades;
   }
   function stats(tr) {
@@ -126,6 +131,6 @@ const Engine = (() => {
     }
     for (const { t, sz } of op) cash += sz * t.width / 100 * t.r; return { ret: 100 * (cash - 1), dd: 100 * dd, taken };
   }
-  return { ny, EX, dayEnd, DEF, features, check, splitDays, mergeDaily, backtest, stats, account, rel };
+  return { ny, EX, dayEnd, DEF, features, check, splitDays, mergeDaily, backtest, stats, account, rel, walk };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

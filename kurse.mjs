@@ -20,11 +20,11 @@ const INDEX = { IWB: ['IWB', 'US'], MDAX: ['^MDAXI', 'DE'], DAX: ['^GDAXI', 'DE'
 const fertig = (b, ex) => { const h = ort(Date.now() / 1e3, ex); return b.map(x => [ort(x[0], ex).d, ...x.slice(1).map(r4)]).filter(x => x[0] < h.d || (x[0] === h.d && h.m >= EX[ex][2] + 30)); };
 async function index(k) { const [sym, ex] = INDEX[k], d = fertig((await yahoo(sym, '1d', '1y')).b, ex).map(x => [x[0], x[4]]).slice(-170); if (d.length < 21) throw new Error('zu wenige Kurse'); return d; }
 async function hole({ s, yahoo: sym, name, boerse: ex, index: ix }) {
-  const [T, M] = [await yahoo(sym, '1d', '1y'), await yahoo(sym, '15m', '10d')], [, auf, zu] = EX[ex], m = new Map();
+  const [T, M] = [await yahoo(sym, '1d', '2y'), await yahoo(sym, '15m', '1mo')], [, auf, zu] = EX[ex], m = new Map();
   for (const [t, o, h, l, c] of M.b) { const k = Math.floor(t / 900) * 900, z = ort(k, ex).m; if (z < auf || z >= zu) continue; const v = m.get(k); if (v) { v[2] = Math.max(v[2], h); v[3] = Math.min(v[3], l); v[4] = c; } else m.set(k, [k, o, h, l, c]); }
-  const bars = [...m.values()].sort((a, b) => a[0] - b[0]).slice(-34 * 6).map(b => [b[0], ...b.slice(1).map(r4)]);
+  const bars = [...m.values()].sort((a, b) => a[0] - b[0]).slice(-20 * Math.ceil((zu - auf) / 15)).map(b => [b[0], ...b.slice(1).map(r4)]);
   // Der laufende Tag gehört in die 15-Minuten-Kerzen, nicht in die Tageskerzen
-  const d = fertig(T.b, ex).slice(-170);
+  const d = fertig(T.b, ex).slice(-340); // lang genug, damit der 50-Tage-Durchschnitt eingeschwungen ist
   if (!bars.length || d.length < 21) throw new Error('zu wenige Kurse');
   return { n: name, x: ex, ix, at: M.meta.regularMarketTime, d, m: bars };
 }
