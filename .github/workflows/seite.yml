@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   schedule: # UTC, deckt Xetra und Wall Street ab
-    - cron: '7,22,37,52 7-21 * * 1-5'
+    - cron: '8,23,38,53 7-21 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
