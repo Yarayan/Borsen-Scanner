@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Luk-Scanner live</title>
+<title>AY-Börsenbarometer</title>
 <!--WEB-->
 <style>
 /*FONTS*/
@@ -107,12 +107,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
 <section class="band nav" id="scanner"><div class="in">
   <div id="nojs" role="note"><b>Diese Vorschau führt keine Skripte aus. Deshalb siehst du nur den gespeicherten Stand.</b><span>Livekurse, Hinzufügen und Alarm laufen erst im Browser: Datei am Computer speichern und per Doppelklick mit Chrome, Edge, Firefox oder Safari öffnen.</span></div>
   <div class="head">
-    <div><h1>Martin Luks Rücksetzer-Regel, live geprüft</h1><p>Der Scanner prüft jede Aktie laufend auf dieselben Bedingungen wie die App aus dem Beitrag. Entscheiden musst du selbst: Er gibt keine Order auf.</p></div>
+    <div><h1>AY-Börsenbarometer</h1><p>Prüft jede Aktie laufend auf die Kriterien des gewählten Regelwerks. Entscheiden musst du selbst: Es gibt keine Order auf.</p></div>
     <div class="stat" role="status"><b><span class="dot" id="dot"></span><span id="feed">Verbinde …</span></b><span id="sess"></span></div>
   </div>
   <div class="bar">
     <div class="seg" id="side" role="group" aria-label="Richtung"><button data-v="1">Kaufen (Long)</button><button data-v="-1">Leerverkauf (Short)</button></div>
-    <div class="seg" id="prof" role="group" aria-label="Regelwerk"><button data-v="ay">AY-Regeln</button><button data-v="post">Wie im Beitrag</button><button data-v="luk">Strenger, wie Luk</button></div>
+    <div class="seg" id="prof" role="group" aria-label="Regelwerk"><button data-v="ay">AY-Regeln</button><button data-v="post">Luk-Regeln</button><button data-v="luk">Strenger</button></div>
     <div class="fm" id="add"><input class="field" id="tick" list="tl" placeholder="Kürzel oder Name" aria-label="Aktie hinzufügen, Kürzel oder Name" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" size="16" maxlength="30"><datalist id="tl"></datalist><button type="button" class="btn" id="addb">Hinzufügen</button></div>
     <button class="btn" id="alarm" aria-pressed="false">Alarm aus</button>
   </div>
@@ -136,12 +136,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
 </div></section>
 
 <section class="band" id="ruecktest"><div class="in">
-  <div class="two"><h2 id="bh"></h2><p class="lead" style="margin:0">Der Beitrag nennt 20 Signale, 14 Verluste und unter dem Strich etwa null. Aktienliste und genaue Regeln nennt er nicht. Hier laufen 20 Aktien mit echten 15-Minuten-Kursen ab dem 1. Oktober durch. Voreingestellt sind die AY-Regeln, den Nachbau des Beitrags zeigt der Knopf „Beitrag“. Umschalten kannst du auch auf den langen Zeitraum seit Mai 2024, auf 14 weitere Aktien und auf frühere Verkäufe. 1 R ist der Betrag, den ein Trade bis zum Stop riskiert.</p></div>
+  <div class="two"><h2 id="bh"></h2><p class="lead" style="margin:0">Der Beitrag nennt 20 Signale, 14 Verluste und unter dem Strich etwa null. Aktienliste und genaue Regeln nennt er nicht. Hier laufen 20 Aktien mit echten 15-Minuten-Kursen ab dem 1. Oktober durch. Voreingestellt sind die AY-Regeln, den Nachbau des Beitrags zeigt der Knopf „Luk-Regeln“. Umschalten kannst du auch auf den langen Zeitraum seit Mai 2024, auf 14 weitere Aktien und auf frühere Verkäufe. 1 R ist der Betrag, den ein Trade bis zum Stop riskiert.</p></div>
   <div class="ctl">
     <div class="g">Zeitraum<div class="seg" id="bt1"><button data-v="q">Seit Oktober</button><button data-v="l">Seit Mai 2024</button></div></div>
     <div class="g">Aktien<div class="seg" id="bt2"><button data-v="20">20</button><button data-v="34">34</button></div></div>
     <div class="g">Richtung<div class="seg" id="bs"><button data-v="1">Long</button><button data-v="-1">Short</button><button data-v="0">Beides</button></div></div>
-    <div class="g">Regelwerk<div class="seg" id="bp"><button data-v="ay">AY</button><button data-v="post">Beitrag</button><button data-v="luk">Strenger</button></div></div>
+    <div class="g">Regelwerk<div class="seg" id="bp"><button data-v="ay">AY-Regeln</button><button data-v="post">Luk-Regeln</button><button data-v="luk">Strenger</button></div></div>
     <div class="g">Stop<div class="seg" id="bst"><button data-v="lod">Tagestief</button><button data-v="or">15-Min-Tief</button></div></div>
     <label>Verkauf<select class="field" id="bv"><option value="std">15 % bei 3 R, Rest nach EMA</option><option value="h1">Hälfte bei 1 R, Rest nach EMA</option><option value="r1">Alles bei 1 R</option><option value="r2">Alles bei 2 R</option><option value="p3">Alles bei +3 %</option><option value="d3">Spätestens nach 3 Tagen</option><option value="d1">Am selben Tag</option><option value="t3">2 R, spätestens 3. Tag</option><option value="ema">Kein Ziel, nur EMA-Ausstieg</option></select></label>
     <div class="g">EMA-Ausstieg<div class="seg" id="btr"><button data-v="9">EMA 9</button><button data-v="21">EMA 21</button></div></div>
@@ -157,7 +157,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
 <section class="band alt" id="verluste"><div class="in">
   <div class="two"><h2>14 Verluste bei 20 Trades sind verkraftbar, wenn die Gewinner groß genug sind</h2><p class="lead" style="margin:0" id="mlead"></p></div>
   <div class="ctl">
-    <div class="g">Vorlage<div class="seg" id="mp"><button data-v="post">Beitrag</button><button data-v="luk">Luk 2024</button><button data-v="git">Rücktest 2016–26</button></div></div>
+    <div class="g">Vorlage<div class="seg" id="mp"><button data-v="post">Beitrag</button><button data-v="luk">Zahlen 2024</button><button data-v="git">Rücktest 2016–26</button></div></div>
     <label><span>Trefferquote <b id="mwv"></b></span><input type="range" id="mw" min="10" max="60" step="1"></label>
     <label><span>Gewinner im Schnitt <b id="mrv"></b></span><input type="range" id="mr" min="1" max="8" step="0.1"></label>
     <label><span>Risiko pro Trade <b id="mkv"></b></span><input type="range" id="mk" min="0.1" max="2" step="0.1"></label>
@@ -169,20 +169,20 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
 </div></section>
 
 <section class="band" id="fakten"><div class="in">
-  <div class="two"><div><h2>Die Zahlen zu Luk stimmen. Der Weg dorthin fehlt im Beitrag.</h2><p class="lead">Ende September stand Luk 2026 bei +785,8 %, Ende Oktober bei +2.115,4 %. Den Sprung erklärt er im Interview mit Leerverkäufen, vor allem bei SanDisk. Die App aus dem Beitrag sucht nach der Beschreibung nur Käufe.</p><p class="lead" id="sl2"></p></div>
-  <div><h3>Luks Jahresstand laut Veranstalter</h3><div class="bars pre" id="lb"></div></div></div>
+  <div class="two"><div><h2>Die Zahlen aus dem Beitrag stimmen. Der Weg dorthin fehlt.</h2><p class="lead">Ende September stand Luk 2026 bei +785,8 %, Ende Oktober bei +2.115,4 %. Den Sprung erklärt er im Interview mit Leerverkäufen, vor allem bei SanDisk. Die App aus dem Beitrag sucht nach der Beschreibung nur Käufe.</p><p class="lead" id="sl2"></p></div>
+  <div><h3>Jahresstand im Wettbewerb laut Veranstalter</h3><div class="bars pre" id="lb"></div></div></div>
   <div class="fc" id="fc"></div>
 </div></section>
 
 <section class="band alt" id="regeln"><div class="in">
-  <h2>Was Luk im neuen Interview wirklich sagt</h2>
+  <h2>Was im neuen Interview wirklich gesagt wird</h2>
   <p class="lead">TraderLion, 20. Dezember 2026, 3 Stunden 40 Minuten. Grundlage ist das vollständige automatische Transkript, die Zitate sind übersetzt. Jeder Link springt an die Stelle im Video.</p>
   <div class="rules" id="rl"></div>
 </div></section>
 
 <section class="band" id="quellen"><div class="in">
   <div class="two"><div><h2>Grenzen und Quellen</h2><p class="lead">Keine Anlageberatung. Kurze Zeiträume und wenige Trades beweisen nichts, weder für noch gegen die Regel.</p></div>
-  <div><p>Der Rücktest nutzt heutige Börsenlieblinge, viele davon aus Luks Interview. Das schönt das Ergebnis eher. Einstieg ist der Schluss der 15-Minuten-Kerze, in der alle Bedingungen erfüllt sind, mit 0,05 % Abschlag je Ausführung. 15 % der Position gehen bei 3 R raus, der Rest beim ersten Tagesschluss jenseits der EMA. Nach Einstiegen an der EMA 21 gilt die EMA 9 erst, sobald der Kurs sie zurückerobert hat. Bei früheren Verkäufen gilt der EMA-Ausstieg zusätzlich, außer bei „2 R, spätestens 3. Tag“.</p><p style="margin-top:12px"><b>AY-Regeln:</b> Kauf nach den fünf Kriterien aus dem Beitrag. Der Stop liegt am Tagestief, darf aber bis zu einer ganzen Tagesspanne entfernt sein, höchstens 8 %. Verkauf ohne festes Ziel beim ersten Tagesschluss unter der EMA 21. Höchstens 10 % des Kontos in einer Aktie, kein Kredit. Diese Regeln stammen von Claude, nicht von Luk, und wurden im Rückblick festgelegt. „Stärker als ihr Index“ steht in jedem Regelwerk nur zur Information dabei: Entwicklung über 60 Handelstage, verglichen mit dem Nasdaq 100, sonst mit dem S&amp;P 500, bei IonQ mit dem Russell 1000 und bei TUI mit dem MDAX.</p><p style="margin-top:12px">Der Alarm klingelt nur, solange diese Seite sichtbar ist. Wechselst du am iPhone die App oder geht das Display aus, hält iOS die Seite an. Beim Zurückkehren lädt sie die fehlenden Kurse nach und meldet verpasste Signale, die noch gelten. Mitteilungen bei geschlossener App, wie im Beitrag, brauchen einen Server.</p><p style="margin-top:10px">Diese Seite hat Claude gebaut, ein KI-Modell von Anthropic. Anthropic ist hier selbst als Aktie ANT vertreten. Die Regel rechnet für ANT genau wie für alle anderen.</p></div></div>
+  <div><p>Der Rücktest nutzt heutige Börsenlieblinge, viele davon aus Luks Interview. Das schönt das Ergebnis eher. Einstieg ist der Schluss der 15-Minuten-Kerze, in der alle Bedingungen erfüllt sind, mit 0,05 % Abschlag je Ausführung. 15 % der Position gehen bei 3 R raus, der Rest beim ersten Tagesschluss jenseits der EMA. Nach Einstiegen an der EMA 21 gilt die EMA 9 erst, sobald der Kurs sie zurückerobert hat. Bei früheren Verkäufen gilt der EMA-Ausstieg zusätzlich, außer bei „2 R, spätestens 3. Tag“.</p><p style="margin-top:12px"><b>Luk-Regeln:</b> mein Nachbau der fünf Kriterien, die der Beitrag dem Trader Martin Luk zuschreibt. „Strenger“ verlangt zusätzlich mindestens 5 % Tagesspanne und einen Markt, der mitzieht.</p><p style="margin-top:12px"><b>AY-Regeln:</b> Kauf nach den fünf Kriterien aus dem Beitrag. Der Stop liegt am Tagestief, darf aber bis zu einer ganzen Tagesspanne entfernt sein, höchstens 8 %. Verkauf ohne festes Ziel beim ersten Tagesschluss unter der EMA 21. Höchstens 10 % des Kontos in einer Aktie, kein Kredit. Diese Regeln stammen von Claude, nicht von Luk, und wurden im Rückblick festgelegt. „Stärker als ihr Index“ steht in jedem Regelwerk nur zur Information dabei: Entwicklung über 60 Handelstage, verglichen mit dem Nasdaq 100, sonst mit dem S&amp;P 500, bei IonQ mit dem Russell 1000 und bei TUI mit dem MDAX.</p><p style="margin-top:12px">Der Alarm klingelt nur, solange diese Seite sichtbar ist. Wechselst du am iPhone die App oder geht das Display aus, hält iOS die Seite an. Beim Zurückkehren lädt sie die fehlenden Kurse nach und meldet verpasste Signale, die noch gelten. Mitteilungen bei geschlossener App, wie im Beitrag, brauchen einen Server.</p><p style="margin-top:10px">Diese Seite hat Claude gebaut, ein KI-Modell von Anthropic. Anthropic ist hier selbst als Aktie ANT vertreten. Die Regel rechnet für ANT genau wie für alle anderen.</p></div></div>
   <ul class="src" id="sl"></ul>
 </div></section>
 <div id="toast" role="alert"></div>

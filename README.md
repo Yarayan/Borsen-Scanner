@@ -1,6 +1,8 @@
-# Borsen-Scanner
+# AY-Börsenbarometer
 
-Prüft Aktien auf die Rücksetzer-Regel von Martin Luk. Keine Anlageberatung.
+Prüft Aktien live auf Rücksetzer-Kriterien, mit den Regelwerken AY-Regeln, Luk-Regeln und Strenger. Keine Anlageberatung.
+
+Seite: https://yarayan.github.io/Borsen-Scanner/
 
 - `site/` ist die fertige Webseite.
 - `site/lang.bin` enthält die Kurse für den langen Rücktest seit Mai 2024 und 14 Zusatzaktien.

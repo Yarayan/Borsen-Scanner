@@ -1,7 +1,7 @@
 {
-  "name": "Luk-Scanner",
-  "short_name": "Luk-Scanner",
-  "description": "Prüft Aktien live auf Martin Luks Rücksetzer-Regel.",
+  "name": "AY-Börsenbarometer",
+  "short_name": "AY-Börsenbarometer",
+  "description": "Prüft Aktien live auf Rücksetzer-Kriterien.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
