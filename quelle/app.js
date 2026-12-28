@@ -124,9 +124,20 @@ function rows() {
   }
 }
 
+// ---------- Live-Chart für deutsche Aktien ----------
+// TradingView zeigt Kurse der Börse gettex in Echtzeit, gibt sie aber nicht an die Seite weiter: nur zum Ansehen.
+// Als fremder Rahmen statt als Skript eingebunden, damit TradingView nicht an den gespeicherten Datenschlüssel kommt.
+function tv(s) {
+  const el = $('tv'), z = exOf(s) === 'DE' && navigator.onLine ? s : ''; if ((el.dataset.s || '') === z) return;
+  el.dataset.s = z; el.hidden = !z; if (!z) { el.innerHTML = ''; return; }
+  const o = { autosize: true, symbol: 'GETTEX:' + z, interval: '15', timezone: 'Europe/Berlin', theme: 'dark', style: '1', backgroundColor: getComputedStyle($('det')).backgroundColor, gridColor: 'rgba(255, 255, 255, 0.08)', hide_top_toolbar: true, hide_volume: true, allow_symbol_change: false, save_image: false };
+  const rahmen = `<iframe title="Live-Chart ${esc(nm(z) || z)}" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" src="https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=de_DE#${esc(encodeURIComponent(JSON.stringify(o)))}"></iframe>`;
+  el.innerHTML = `<div class="tvf">Live-Chart lädt …</div><p>Live von der Börse gettex, nur zum Ansehen. Kriterien und Alarme rechnen mit den verzögerten Xetra-Kursen darunter. Chart von <a href="https://de.tradingview.com/" target="_blank" rel="noopener nofollow">TradingView</a>.</p>`;
+  const f = el.firstChild; setTimeout(() => { if (f.isConnected) f.innerHTML = rahmen; }, 900); // erst laden, wenn die Seite zur Aktie gescrollt ist
+}
 // ---------- Detail ----------
 function detail(anim) {
-  const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return;
+  const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return; tv(s);
   $('dn').textContent = s + (nm(s) ? ' · ' + nm(s) : ''); const p = pxOf(s, q), ch = chg(s, q);
   $('dp').textContent = p ? usd(p) : '…'; $('dc').textContent = ch == null ? '' : sg(ch) + ' % zum letzten Schluss';
   if (!q) { $('vt').textContent = x.err || 'Kurse werden geladen'; $('vs').textContent = c && c.F.length ? 'Zu kurze Kurshistorie für die Durchschnitte.' : ''; $('ck').innerHTML = $('plan').innerHTML = $('cq').innerHTML = $('cq').dataset.h = ''; $('ck').dataset.h = ''; $('ch').innerHTML = ''; return; }
@@ -259,7 +270,7 @@ function start() { depotDabei(); all().forEach(mk); if (!S.watch.includes(S.sel)
 let away = 0; // iOS hält die Seite im Hintergrund an: Verbindung danach neu aufbauen
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { away = Date.now(); return; }
-  lock(); if (away && Date.now() - away > 20000) { conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); refresh(); } away = 0;
+  lock(); if (away && Date.now() - away > 20000) { conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); refresh(); $('tv').dataset.s = ''; tv(S.sel); } away = 0;
 });
 addEventListener('online', () => refresh());
 setInterval(() => { head(); if (dirty && !document.hidden) { dirty = false; rows(); detail(); depotUi(); } if (armed) { alarm(); depotWach(); } }, 1000);
@@ -471,7 +482,7 @@ $('sl').innerHTML = [
   a(FC, 'Veranstalter: Stand nach zehn Monaten 2026'), a(CTE, 'Complete Trader’s Edge: Monatsstände 2025 und 2026'), a(TP, 'TradePiko: Regeln und Werdegang'),
   a(GH, 'Unabhängiger Rücktest 2016 bis August 2026') + ': 12,1 % im Jahr gegen 19,9 % beim Nasdaq-Fonds QQQ, gleiche Rendite je Schwankung. Der Einstieg am Vormittag verlor nach Kosten Geld. Angaben des Autors, nicht nachgerechnet.',
   a(ST, 'Türkischer Strategietest, Dezember 2026') + ': +0,07 R pro Trade in den USA. Ohne die fünf besten Trades im Minus. Angaben des Autors.',
-  'Kurse für Rücktest und Startansicht: Yahoo Finance, Stand ' + asofDE + '. Livekurse: ' + a('https://hyperliquid.xyz', 'Hyperliquid') + ', auf Wunsch Twelve Data.'
+  'Kurse für Rücktest und Startansicht: Yahoo Finance, Stand ' + asofDE + '. Livekurse: ' + a('https://hyperliquid.xyz', 'Hyperliquid') + ', auf Wunsch Twelve Data. Live-Chart deutscher Aktien: ' + a('https://de.tradingview.com/', 'TradingView') + ' mit Kursen von gettex.'
 ].map(x => `<li>${x}</li>`).join('');
 head(); runBt(); runMc(); start();
 }
