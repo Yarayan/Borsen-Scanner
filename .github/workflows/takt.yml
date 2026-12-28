@@ -1,0 +1,35 @@
+name: Taktgeber
+# Ersetzt den Zeitplan von GitHub, der viele Starts auslässt: Jeder Lauf wartet rund 15 Minuten,
+# startet den nächsten Lauf und lässt zu Börsenzeiten die Kurse neu holen.
+# Beenden: Actions → Taktgeber → ··· → Disable workflow, danach den laufenden Lauf abbrechen.
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+concurrency: # Es läuft immer nur ein Takt, ein zweiter Start reiht sich ein
+  group: takt
+  cancel-in-progress: false
+jobs:
+  takt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: takt # Settings → Environments → takt → Wait timer 15: Warten ohne belegten Rechner
+    steps:
+      - name: Warten, nächsten Takt starten, Kurse holen lassen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          start=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at || true)
+          rest=$(( 870 - $(date +%s) + $(date -d "${start:-now}" +%s) ))
+          uhr=ja; if [ "$rest" -gt 60 ]; then uhr=nein; sleep "$rest"; fi
+          tag=$(TZ=Europe/Berlin date +%u); zeit=$(TZ=Europe/Berlin date +%H%M)
+          offen=nein; if [ "$tag" -le 5 ] && [ "$((10#$zeit))" -ge 900 ] && [ "$((10#$zeit))" -le 2235 ]; then offen=ja; fi
+          echo "Tag $tag, $zeit Uhr, Börsenzeit: $offen, eingebaute Wartezeit: $uhr"
+          los() { for i in 1 2 3 4 5; do gh workflow run "$1" --ref main && return 0; sleep 15; done; return 1; }
+          if [ "$offen" = nein ] && [ "$uhr" = nein ]; then
+            echo "::notice::Börsen geschlossen, der Takt endet hier. Mit dem Wait timer in der Umgebung takt läuft er auch über Nacht weiter."; exit 0
+          fi
+          weiter=0; los takt.yml || weiter=1
+          if [ "$offen" = ja ]; then los seite.yml; fi
+          exit "$weiter"

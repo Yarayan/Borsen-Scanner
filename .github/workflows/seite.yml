@@ -13,6 +13,18 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  takt: # Steht der Taktgeber still, wird er hier wieder angestoßen
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          n=$(gh api "repos/$GH_REPO/actions/workflows/takt.yml/runs?per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length' || echo 0)
+          if [ "$n" -gt 0 ]; then echo "Taktgeber läuft"; else gh workflow run takt.yml --ref main || echo "::notice::Taktgeber ließ sich nicht starten, vermutlich ist er ausgeschaltet."; fi
   pruefen: # Ohne eingeschaltete Webseite endet der Lauf hier, ohne Fehler
     runs-on: ubuntu-latest
     timeout-minutes: 3

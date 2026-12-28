@@ -9,7 +9,8 @@ Seite: https://yarayan.github.io/Borsen-Scanner/
 - Das Übungsdepot liegt nur im Browser des Geräts, nicht in diesem Projekt.
 - `quelle/` enthält den Quelltext, aus dem die Seite gebaut wird.
 - `aktien.json` nennt Aktien, die es bei Hyperliquid nicht gibt. Ihre Kurse holt `kurse.mjs` verzögert von Yahoo Finance. `boerse` ist `US` oder `DE` (Xetra). `index` ist der Vergleichsindex für die Zeile „Stärker als ihr Index“: `QQQ` (Nasdaq 100), `SPY` (S&P 500), `IWB` (Russell 1000), `MDAX` oder `DAX`.
-- `.github/workflows/seite.yml` veröffentlicht die Seite und erneuert die Kursdatei an Handelstagen etwa alle 15 Minuten.
+- `.github/workflows/seite.yml` veröffentlicht die Seite und erneuert dabei die Kursdatei.
+- `.github/workflows/takt.yml` (Taktgeber) stößt das zu Börsenzeiten etwa alle 15 Minuten an, weil GitHub geplante Starts oft auslässt. Mit Settings → Environments → `takt` → Wait timer `15` wartet er, ohne einen Rechner zu belegen, und läuft auch über Nacht und am Wochenende weiter. Ohne diese Einstellung endet er abends. Jeder Start von „Seite veröffentlichen“ weckt ihn wieder. Ausschalten: Actions → Taktgeber → ··· → Disable workflow.
 
 ## Einmalig einschalten
 
