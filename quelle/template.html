@@ -41,7 +41,7 @@ section:not(.nav) .btn{border-color:var(--line)}section:not(.nav) .btn:hover{bac
 .fm{display:flex;gap:8px;margin:0}section:not(.nav) .field{background:var(--bg);border-color:var(--line);color:var(--ink)}.seg button:disabled{opacity:.4;cursor:default}
 .cq{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:10px;font-size:15px}.cq:empty{display:none}.cq b{font-size:17px}.chk .sub{grid-column:1/-1;display:block;font-size:14px;color:var(--mut2);border-top:1px solid var(--line2);padding-top:12px}
 #nojs{background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;margin-bottom:26px;max-width:860px}#nojs b,#nojs span{display:block}.js #nojs{display:none}
-html:not(.js) :is(#depot,#tagebuch,#gneu,#puls,.pu,.bar,.acct,.ask,.ctl,.chart,#kd,#mgo,.stat .dot){display:none!important}
+html:not(.js) :is(#depot,#tagebuch,#gneu,#puls,.pu,.mj,.bar,.acct,.ask,.ctl,.chart,#kd,#mgo,.stat .dot){display:none!important}
 #hint{display:flex;gap:8px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:none;border:1px solid var(--line2);border-radius:12px;padding:10px 16px;margin:0 0 14px}#hint[hidden]{display:none}#hint span{flex:1 1 230px}
 #am{max-width:none;margin:0 0 14px;color:#fff;font-weight:500}#am:empty{display:none}
 .lw{display:flex;flex-direction:column}.lh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 6px 8px;min-height:32px}.lh button{border:0;background:none;color:var(--mut2);text-decoration:underline;text-underline-offset:3px;padding:4px;font-size:14px}
@@ -77,12 +77,16 @@ svg text{font:13px "Red Hat Text",system-ui,sans-serif}
 .ask{display:flex;gap:8px;border-top:1px solid var(--line2);padding-top:16px}.ask input{flex:1}
 .note{font-size:14px;color:var(--mut2);margin-top:14px;max-width:95ch}
 #toast{position:fixed;right:16px;bottom:16px;max-width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;box-shadow:0 12px 40px rgba(0,0,0,.4);transform:translateY(40px);opacity:0;visibility:hidden;transition:transform .45s cubic-bezier(.2,1.2,.4,1),opacity .3s,visibility .45s;z-index:9}#toast.on{transform:none;opacity:1;visibility:visible}
-/* Auffälligkeiten */
+/* Anomalien */
 .pu{display:grid;gap:8px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:14px 0}.pu[hidden]{display:none}.pt{display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:space-between;align-items:baseline}.pt b{font-size:18px}.pt span,.ps{font-size:13px;color:var(--mut2);font-variant-numeric:tabular-nums}.pu p{font-size:15px;color:#dfe6f8;max-width:none}
 .pm{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.12)}.pm i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:6px;background:var(--down);transition:width .8s cubic-bezier(.2,.8,.2,1),left .8s cubic-bezier(.2,.8,.2,1)}.pm i.g{background:var(--up)}.pm::before,.pm::after{content:"";position:absolute;z-index:1;top:-4px;bottom:-4px;width:2px;background:#fff;left:16.67%}.pm::after{left:83.33%}.ps{display:flex;justify-content:space-between}
-.pu.auf .pm i{animation:pul2 1.6s infinite}@keyframes pul2{50%{opacity:.55}}
+.mv{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 12px;align-items:center}.mv[hidden]{display:none}.mv>span{color:var(--mut2)}.mv>b{font-size:17px}.mv .pm{grid-column:1/-1;margin-bottom:6px}
+.wo{font-style:normal;font-size:13px;line-height:22px;border-radius:99px;padding:0 10px;border:1px solid currentColor;white-space:nowrap}.w0{opacity:.75}.w1{font-weight:700}.w2{background:#ffc93c;border-color:#ffc93c;color:#0b1433;font-weight:700}
+.mj{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;border:1px solid var(--line2);border-radius:12px;background:none;min-height:44px;padding:8px 14px;margin:0 0 14px}.mj[hidden]{display:none}.mj::after{content:"";flex:none;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-3px)}
+section:not(.nav) .pm{background:var(--line)}section:not(.nav) .pm i{background:var(--loss)}section:not(.nav) .pm i.g{background:var(--win)}section:not(.nav) :is(.pm::before,.pm::after){background:var(--ink)}:is(#ml,#mdl) article{align-content:start}:is(#ml,#mdl) .us{min-height:44px;background:none}:is(#ml,#mdl) .pm{grid-column:1/-1;margin:6px 0}.ay{border-bottom:3px solid #ffc93c}
+.pm.auf i{animation:pul2 1.6s infinite}@keyframes pul2{50%{opacity:.55}}
 .pz{display:inline-block;min-width:22px;text-align:center;border-radius:6px;padding:0 4px;margin-right:4px;font-size:13px;line-height:20px;font-weight:700;background:var(--down);color:#0b1433}.pz.g{background:var(--up)}.pz[hidden]{display:none}
-#pl article button{border:0;background:none;padding:0;min-height:32px;text-align:left}#pl article button b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}#pl .g{color:var(--win)}#pl .r{color:var(--loss)}
+:is(#pl,#ml,#mdl) article button[data-s]{border:0;background:none;padding:0;min-height:32px;text-align:left}:is(#pl,#ml,#mdl) article button[data-s] b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}:is(#pl,#ml,#mdl) b.g{color:var(--win)}:is(#pl,#ml,#mdl) b.r{color:var(--loss)}
 /* Abschnitte */
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 48px;align-items:start}
 .lead{margin-top:12px;font-size:17px;color:var(--mut)}
@@ -128,12 +132,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
     <button class="btn" id="alarm" aria-pressed="false">Alarm aus</button>
   </div>
   <p id="am" role="status"></p>
+  <button type="button" class="mj" id="mj"><span>Der Markt wird geprüft …</span></button>
   <div class="work">
     <div class="lw"><div class="lh"><b id="ln"></b><button type="button" id="rs" hidden>Zurücksetzen</button></div><div class="list" id="list" role="group" aria-label="Beobachtungsliste"></div></div>
     <div class="det" id="det">
       <div class="dh"><div><h2 id="dn" style="font-size:22px"></h2><div class="big num"><span id="dp"></span> <span id="dc" class="mut" style="display:inline-block;font-size:18px;font-weight:700"></span></div><div class="cq" id="cq"></div></div>
         <div class="bar" style="margin:0"><div class="seg" id="mode" role="group" aria-label="Zeitraum"><button data-v="d">Tage</button><button data-v="m">15 Minuten</button></div><button class="btn" id="rm">Entfernen</button></div></div>
-      <div class="pu" id="pu" hidden><div class="pt"><b id="pb"></b><span id="pz"></span></div><div class="pm" id="pm" role="img"><i></i></div><div class="ps" aria-hidden="true"><span>schwächer</span><span>üblich</span><span>stärker</span></div><p id="pt"></p></div>
       <div class="tv" id="tv" hidden></div>
       <div class="chart"><svg id="ch" role="img" aria-label="Kerzenchart"></svg><div class="tip" id="ct"></div></div>
       <div class="ver" aria-live="polite"><b id="vt"></b><span class="mut" id="vs"></span></div>
@@ -141,6 +145,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
       <p class="qz" id="qz" hidden></p>
       <div class="plan" id="plan"></div>
       <div><button type="button" class="btn" id="gneu">Kauf ins Tagebuch eintragen</button></div>
+      <div class="pu" id="pu" hidden><div class="pt"><b id="pb"></b><span id="pz"></span></div><div class="mv" id="mv1"><span></span><b class="num"></b><em class="wo"></em><div class="pm" role="img"><i></i></div></div><div class="mv" id="mv2"><span></span><b class="num"></b><em class="wo"></em><div class="pm" role="img"><i></i></div></div><div class="ps" aria-hidden="true"><span>schwächer als der Index</span><span>üblich</span><span>stärker</span></div><p id="pt"></p></div>
       <div class="acct"><label>Konto in <span id="cu">$</span> <input class="field num" id="acct" inputmode="numeric"></label><label>Risiko pro Trade <select class="field" id="risk"><option value="0.3">0,3 % (Luk 2026)</option><option value="0.5">0,5 % (Luk 2025)</option><option value="1">1 % (Luks Ausnahme)</option></select></label></div>
       <div class="ask" id="ask"><input class="field" id="q" aria-label="Frage an Claude" placeholder="Was spricht hier gegen den Einstieg?"><button type="button" class="btn" id="askb">Claude fragen</button></div>
     </div>
@@ -151,12 +156,18 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
 </div></section>
 
 <section class="band" id="puls"><div class="in">
-  <div class="two"><h2 id="ph">Auffälligkeiten</h2><p class="lead" style="margin:0">Alle 10 Sekunden vergleicht die Seite jede Aktie mit ihrem Index und mit ihrer üblichen Bewegung zur selben Uhrzeit. Ein Hinweis heißt: jetzt hinschauen. Er sagt nicht, wohin der Kurs läuft, und zählt nicht zu den Kaufregeln.</p></div>
+  <div class="two"><h2>Anomalien</h2><p class="lead" style="margin:0">Hier siehst du, welche Aktien sich gerade ungewöhnlich stark bewegen, auch außerhalb deiner Liste. Ein Hinweis heißt: jetzt hinschauen. Er sagt nicht, wohin der Kurs weiterläuft, und zählt nicht zu den Kaufregeln.</p></div>
+  <div class="bar" style="margin:22px 0 10px"><div class="seg" id="pa" role="group" aria-label="Auswahl der Aktien"><button data-v="a">Ganzer Markt</button><button data-v="m">Meine Aktien</button></div><button type="button" class="btn" id="mm" aria-pressed="true">Markt-Hinweise an</button></div>
+  <p id="mst" style="margin:0 0 14px;font-weight:700"></p>
+  <div class="uo" id="ml"></div>
+  <button type="button" class="btn" id="mx" hidden></button>
+  <details id="md" style="margin-top:10px" hidden><summary id="mds"></summary><div class="uo" id="mdl"></div></details>
+  <h3 id="ph" style="margin-top:38px">Plötzliche Bewegungen</h3><p class="mut" style="margin:6px 0 0">Sprünge innerhalb einer Viertelstunde, mit Auswertung, wie es danach weiterging.</p>
   <div class="kpi" id="pk"></div>
   <p class="mut" style="margin:0 0 18px" id="pv"></p>
   <div class="uo" id="pl"></div>
   <button type="button" class="btn" id="px" hidden></button>
-  <details style="margin-top:14px"><summary>Was gilt als auffällig?</summary><p>Während der Börsenzeit: Die Bewegung gegen den Index ist in 15 Minuten mindestens viermal so groß wie um diese Uhrzeit üblich. Der Umsatz folgt 15 bis 30 Minuten später und gilt ab dem Dreifachen als bestätigt. Mit bestätigtem Umsatz reicht auch die dreifache Bewegung.</p><p style="margin-top:10px">Außerbörslich: Die Aktie weicht seit dem letzten Schluss mindestens 3 % und mindestens das Anderthalbfache einer üblichen Tagesbewegung vom Index ab.</p><p style="margin-top:10px">Ohne Livekurs, zum Beispiel bei TUI, zählt nur die letzte fertige Viertelstunde. Der Hinweis kommt dann 15 bis 45 Minuten später. Live geprüft wird nur, solange die Seite offen ist. Auffälligkeiten mit bestätigtem Umsatz trägt der Kursabruf auch nach, wenn sie geschlossen war.</p></details>
+  <details style="margin-top:14px"><summary>Was gilt als Anomalie?</summary><p><b>Am ganzen Tag:</b> Die Aktie bewegt sich gegen ihren Index mindestens doppelt so stark wie an einem normalen Tag und um mindestens 3 %, deutsche Aktien 2 %. Bei dreifachem Umsatz reicht das Anderthalbfache. Außerbörslich zählen 3 % Unterschied zum Index und das Anderthalbfache eines normalen Tages.</p><p style="margin-top:10px"><b>In einer Viertelstunde:</b> Die Bewegung gegen den Index ist mindestens viermal so groß wie um diese Uhrzeit üblich, mit dreifachem Umsatz reicht das Dreifache. Der Umsatz ist erst 15 bis 30 Minuten später bekannt.</p><p style="margin-top:10px"><b>Welche Aktien:</b> Gut 80 US-Aktien prüft die Seite alle 10 Sekunden mit Livekursen, solange sie offen ist. Dazu kommen alle 15 bis 30 Minuten die stärksten Gewinner und Verlierer unter den US-Aktien ab 2 Mrd. $ Börsenwert und gut 110 deutsche Aktien. Deren Kurse sind verzögert. Fonds sind nicht dabei.</p></details>
 </div></section>
 
 <section class="band alt" id="tagebuch"><div class="in">
