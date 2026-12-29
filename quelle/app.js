@@ -17,7 +17,8 @@ for (const s in SNAP.e) { const x = SNAP.e[s], dd = x.dd.split(' ').map(d => `20
 // ---------- Welcher Index gehört zu welcher Aktie ----------
 const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000', MDAX: 'MDAX', DAX: 'DAX' }, HLI = { QQQ: 'XYZ100', SPY: 'SP500' }; // die ersten beiden kommen live
 const NDX = new Set('AAPL ABNB ADBE ADI ADP ADSK AEP ALAB AMAT AMD AMGN AMZN ANT APP ARM ASML AVGO AXON BKNG BKR CCEP CDNS CEG CMCSA COST CPRT CRWD CSCO CSX CTAS DASH DDOG EXC FANG FAST FER FTNT GEHC GILD GM GOOG GOOGL HLT HON HONA IDXX INTC INTU ISRG KDP KLAC KMB LIN LITE LRCX MAR MDLN MDLZ MELI META MNST MPWR MRNA MRVL MSFT MSTR MU NBIS NFLX NVDA NXPI ORLY PANW PAYX PCAR PDD PEP PLTR PYPL QCOM REGN RKLB ROP ROST SBUX SHOP SNDK SNPS SPCX STX TER TMUS TRI TSLA TTWO TXN VRTX WDAY WDC WMT XEL'.split(' ')); // Stand 21.12.2026
-const idxOf = s => FILE?.s[s]?.ix || (exOf(s) === 'DE' ? 'MDAX' : s === 'IONQ' ? 'IWB' : NDX.has(s) ? 'QQQ' : 'SPY');
+const R1K = new Set(['IONQ', 'AAOI', 'CRDO', 'CRWV']); // im Russell 1000, aber weder im Nasdaq 100 noch im S&P 500. Alle übrigen US-Aktien: S&P 500 als breiter Markt
+const idxOf = s => FILE?.s[s]?.ix || (exOf(s) === 'DE' ? 'MDAX' : R1K.has(s) ? 'IWB' : NDX.has(s) ? 'QQQ' : 'SPY');
 const IXS = {}; for (const k in SNAP.ix) { let p = 0; const dd = SNAP.ix[k].dd.split(' '); IXS[k] = SNAP.ix[k].c.split(',').map((v, i) => [`20${dd[i].slice(0, 2)}-${dd[i].slice(2, 4)}-${dd[i].slice(4)}`, (p += +v) / 100]); }
 const idxDays = k => HLI[k] ? calc(k)?.daily || BASE[k].d : FILE?.i?.[k] || IXS[k];
 const BTS = Object.keys(SNAP.s).filter(s => s !== 'QQQ'), MINE = ['IONQ', 'TUI1', 'NVDA', 'ANT'], STOCKS = [...MINE, ...BTS.filter(s => !MINE.includes(s))], endNy = Engine.ny(times[times.length - 1] + 900), asofDE = endNy.d.split('-').reverse().join('.') + (endNy.m < 960 ? `, ${endNy.m / 60 | 0}:${String(endNy.m % 60).padStart(2, 0)} Uhr New York` : '');
@@ -39,7 +40,7 @@ if (!(S.v >= 3)) { // gespeicherte Liste aus einer früheren Fassung: die vier W
 if (S.v < 4) { S.prof = 'ay'; S.v = 4; } // AY-Regeln sind jetzt voreingestellt; danach gilt wieder die eigene Wahl
 S.mine = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s)); const vis = () => S.hide ? S.watch.filter(s => S.mine.includes(s)) : S.watch;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
-const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { tief: 3, dreh: .2, minAdr: 4, market: false, stopAdr: 3, part: 0, trail: 0, s5: true, days: 6, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'ay';
+const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { tief: 3, ixab: .3, dreh: .2, minAdr: 4, market: false, stopAdr: 3, part: 0, trail: 0, s5: true, days: 6, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'ay';
 const PN = { post: 'Luk-Regeln', luk: 'Strenger', ay: 'AY-Regeln' };
 const params = () => ({ ...Engine.DEF, ...PROF[S.prof], risk: S.risk });
 const st = {}; // je Aktie: {d, m:Map, px, src, err}
@@ -67,10 +68,23 @@ function calc(s) {
   return x.c;
 }
 function market(d, de) { const F = de ? Engine.features(idxDays('MDAX').map(x => [x[0], x[1], x[1], x[1], x[1]])) : calc('QQQ')?.F; if (!F) return null; let r = null; for (const f of F) if (f.d < d) r = f; return r; }
+// ---------- Der eigene Index im Tagesverlauf (AY-Regeln: Markt gibt nach) ----------
+const ixEx = k => k === 'MDAX' || k === 'DAX' ? 'DE' : 'US', ixG = {};
+function ixGang(k) { // Nasdaq 100 und S&P 500 live, die übrigen aus der Kursdatei
+  const h = HLI[k] && calc(k), key = h ? 'h' + st[k].ver : 'f' + (FILE?.t || 0); if (ixG[k]?.key === key) return ixG[k].f;
+  const f = h ? Engine.gang(h.bars.map(b => [b[0] + 900, b[4]]), h.daily) : FILE?.j?.[k] ? Engine.gang(FILE.j[k].m, idxDays(k), ixEx(k)) : () => null; ixG[k] = { key, f }; return f;
+}
+const ixBis = k => HLI[k] ? (st[k]?.src === 'live' ? Infinity : 0) : FILE?.j?.[k]?.m.at(-1)?.[0] || 0; // so weit reichen die Indexkurse
+function ixStand(k, d, live) { // Index gegen Vortag in %: während der Sitzung jetzt, sonst zum Schluss von Tag d
+  const T = idxDays(k), v = x => x[x.length - 1]; if (!T?.length) return null; let i = T.length; while (i && T[i - 1][0] >= d) i--; const vor = T[i - 1], am = T[i]; if (!vor) return null;
+  if (!live) return am?.[0] === d ? 100 * (v(am) / v(vor) - 1) : ixGang(k)(d);
+  if (HLI[k]) { const x = st[k]; return x?.src === 'live' && x.px && calc(k).last === d ? 100 * (x.px / v(vor) - 1) : null; }
+  const j = FILE?.j?.[k]; return j && Date.now() / 1e3 - j.at < 3000 && Engine.ny(j.at, ixEx(k)).d === d ? 100 * (j.p / v(vor) - 1) : null;
+}
 function judge(s, side = S.side) {
   const c = calc(s), x = st[s]; if (!c || !c.f || c.f.n < 21) return null;
-  const P = params(), now = sess(Date.now(), exOf(s)), live = now.open && c.last === now.d && x.src !== 'snap' && (x.src !== 'file' || Date.now() / 1e3 - x.at < 3000), px = live && x.px ? x.px : undefined, m = market(c.last, exOf(s) === 'DE'), rel = Engine.rel(c.daily, c.F.indexOf(c.f), idxDays(idxOf(s))), q = Engine.check(c.f, c.today, m, side, P, px, rel?.diff);
-  return { ...q, liveNow: live, day: c.last, m, P, rel, info: { rs: !!rel && side * rel.diff > 0, trend: side * (c.f.e9 - c.f.e21) > 0, adr: c.f.adr >= 5, market: m ? side * (m.e9 - m.e21) > 0 : null } };
+  const P = params(), now = sess(Date.now(), exOf(s)), live = now.open && c.last === now.d && x.src !== 'snap' && (x.src !== 'file' || Date.now() / 1e3 - x.at < 3000), px = live && x.px ? x.px : undefined, m = market(c.last, exOf(s) === 'DE'), rel = Engine.rel(c.daily, c.F.indexOf(c.f), idxDays(idxOf(s))), im = P.ixab ? ixStand(idxOf(s), c.last, live) : null, q = Engine.check(c.f, c.today, m, side, P, px, rel?.diff, im);
+  return { ...q, liveNow: live, day: c.last, m, P, rel, im, info: { rs: !!rel && side * rel.diff > 0, trend: side * (c.f.e9 - c.f.e21) > 0, adr: c.f.adr >= 5, market: m ? side * (m.e9 - m.e21) > 0 : null } };
 }
 // Kaufmarke der AY-Regeln: in der laufenden Sitzung die von heute, sonst schon die für die nächste. fJ = Merkmale des letzten abgeschlossenen Tages
 const fJ = s => { const c = calc(s), z = sess(Date.now(), exOf(s)); return !c?.F.length ? null : z.open && c.last === z.d ? c.f : c.F[c.F.length - 1]; };
@@ -78,9 +92,9 @@ function marke(s, side = S.side) { const f = fJ(s), px = pxOf(s); if (!f) return
 function explain(s, q) {
   const L = q.side > 0, f = q.f, up = L ? 'über' : 'unter', ext = L ? 'Tief' : 'Hoch', N = need(), wait = q.live && !(q.orLvl != null && calc(s).today.length > 1);
   const I = {
-    lang: [q.c.lang, L ? 'Langfristig im Aufwärtstrend' : 'Langfristig im Abwärtstrend', f.n < 50 ? `Erst ${f.n} Handelstage, nötig sind 50` : `Letzter Schluss ${usd(f.c)}, Schnitt der letzten ${Math.min(200, f.n)} Handelstage ${usd(f.s200)}`],
     spanne: [q.c.spanne, 'Schwankt genug', `Tagesspanne im Schnitt ${nf(f.adr, 1)} %, nötig ab ${PROF.ay.minAdr} %`],
     fall: [q.c.fall, L ? 'Ordentlich gefallen' : 'Kräftig gestiegen', q.lvl == null ? '' : `Marke ${usd(q.lvl)}: drei Tagesspannen ${L ? 'unter dem 5-Tage-Hoch' : 'über dem 5-Tage-Tief'} ${usd(q.ref)}. Kurs ${usd(q.price)}`],
+    index: [q.im == null ? undefined : q.c.index, L ? 'Markt gibt nach' : 'Markt steigt', q.im == null ? `Keine aktuellen Kurse für ${IXN[idxOf(s)]}` : `${IXN[idxOf(s)]} ${q.liveNow ? 'jetzt' : 'am ' + dt(q.day)} ${sg(q.im, 2)} % gegen den Vortag, nötig ${L ? '−' : '+'}${nf(PROF.ay.ixab, 2)} % oder ${L ? 'tiefer' : 'höher'}`],
     dreh: [q.c.fall && calc(s).today.length < 2 ? undefined : q.c.dreh, L ? 'Gegenbewegung beginnt' : 'Dreht wieder nach unten', !q.c.fall ? 'Erst prüfbar, wenn die Marke erreicht ist' : calc(s).today.length < 2 ? 'Erste Viertelstunde läuft noch' : `${L ? 'Tagestief' : 'Tageshoch'} ${usd(q.ext)}, nötig ${L ? 'ab' : 'unter'} ${usd(q.turn)}, Kurs ${usd(q.price)}`],
     trend: [q.c.trend, L ? 'Aktie ist stark' : 'Aktie ist schwach', `EMA 9 bei ${usd(f.e9)}, EMA 21 bei ${usd(f.e21)}${f.n < 50 ? '' : `, EMA 50 bei ${usd(f.e50)}`}`],
     pull: [q.c.pull, L ? 'Rücksetzer an den Durchschnitt' : 'Erholung an den Durchschnitt', q.lname ? (q.tooDeep ? (L ? 'Zu weit unter die EMA 21 gefallen' : 'Zu weit über die EMA 21 gestiegen') : `${q.lname} (${usd(q.lvl)}) wurde heute oder am Vortag berührt`) : `Weder EMA 9 noch EMA 21 berührt`],
@@ -91,7 +105,7 @@ function explain(s, q) {
     rs: [q.info.rs, L ? 'Stärker als ihr Index' : 'Schwächer als ihr Index', q.rel ? `${q.rel.young ? `Seit ${dt(q.rel.from)}` : 'In 3 Monaten'} ${sg(100 * q.rel.own)} %, ${IXN[idxOf(s)]} ${sg(100 * q.rel.idx)} %${q.rel.young ? ', noch keine 3 Monate an der Börse' : ''}${q.rel.d < f.d ? `, Stand ${dt(q.rel.d)}` : ''}` : 'Zu wenig Kurshistorie für den Vergleich'],
     market: [!!q.info.market, 'Markt zieht mit', q.m ? `${exOf(s) === 'DE' ? 'MDAX' : 'Nasdaq 100'}: EMA 9 ${q.m.e9 > q.m.e21 ? 'über' : 'unter'} EMA 21` : 'Keine Marktdaten']
   };
-  return [...N.map(k => [...I[k], I[k][0]]), ...Object.keys(I).filter(k => !N.includes(k) && (S.prof === 'ay' ? ['rs', 'market'] : ['adr', 'rs', 'market']).includes(k)).map(k => [null, I[k][1], I[k][2], I[k][0]])]; // erst was zählt, dann nur zur Information
+  return [...N.map(k => [...I[k], I[k][0]]), ...Object.keys(I).filter(k => !N.includes(k) && (S.prof === 'ay' ? ['rs'] : ['adr', 'rs', 'market']).includes(k)).map(k => [null, I[k][1], I[k][2], I[k][0]])]; // erst was zählt, dann nur zur Information
 }
 
 // ---------- Kopf und Liste ----------
@@ -101,7 +115,7 @@ function head() {
   $('dot').className = 'dot' + (conn === 'live' ? ' on' : '');
   $('feed').textContent = conn === 'live' ? 'Live, ' + new Date(lastTick || Date.now()).toLocaleTimeString('de-DE') + ' Uhr' : conn === 'poll' ? 'Kurse alle 10 Sekunden' : conn === 'off' ? 'Keine Verbindung, Stand ' + asofDE : 'Verbinde …';
 }
-const need = () => S.prof === 'ay' ? ['lang', 'spanne', 'fall', 'dreh'] : S.prof === 'luk' ? ['trend', 'pull', 'reclaim', 'orb', 'stop', 'adr', 'market'] : ['trend', 'pull', 'reclaim', 'orb', 'stop'];
+const need = () => S.prof === 'ay' ? ['spanne', 'fall', 'index', 'dreh'] : S.prof === 'luk' ? ['trend', 'pull', 'reclaim', 'orb', 'stop', 'adr', 'market'] : ['trend', 'pull', 'reclaim', 'orb', 'stop'];
 const cnt = q => need(q).filter(k => q.c[k]).length;
 const pxOf = (s, q) => st[s].px ?? calc(s)?.F.at(-1)?.c ?? q?.price; // ohne Livekurs der Schlusskurs
 function chg(s, q) { const c = calc(s); if (!c || !c.F.length) return null; const x = st[s], i = c.F.findIndex(f => f.d === c.last), z = sess(Date.now(), exOf(s)), ref = z.open && c.last === z.d ? c.F[i - 1] : c.F[c.F.length - 1]; const p = x.px ?? c.F[c.F.length - 1].c, r = x.px ? ref : c.F[c.F.length - 2]; return r ? 100 * (p / r.c - 1) : null; }
@@ -176,7 +190,7 @@ function draw(anim) {
   const ay = S.prof === 'ay', lv = []; if (ay) { lv.push([q.side > 0 ? 'Kaufmarke' : 'Marke', daily ? marke(S.sel).v : q.lvl, '#b4c1e0', 1]); if (!daily) lv.push(['5 Tage', q.f.s4, '#fff', 0]); } else if (!daily) lv.push(['EMA 9', q.f.e9, '#fff', 0], ['EMA 21', q.f.e21, 'var(--e21)', 0]);
   if (q.orLvl != null && !daily) lv.push([q.side > 0 ? '15-Min-Hoch' : '15-Min-Tief', q.orLvl, '#b4c1e0', 1]); if (q.stop != null && (q.signal || !daily)) lv.push(['Stop', q.stop, '#b4c1e0', 1]);
   let lo = Math.min(...rows.map(r => r.l)), hi = Math.max(...rows.map(r => r.h)); const span = hi - lo; for (const l of lv) if (l[1] > lo - span * .6 && l[1] < hi + span * .6) { lo = Math.min(lo, l[1]); hi = Math.max(hi, l[1]); }
-  const ln = (ay ? [['200 Tage', 's200', 'var(--e21)'], ['5 Tage', 's5', '#fff']] : [['EMA 21', 'e21', 'var(--e21)'], ['EMA 9', 'e9', '#fff']]).filter(([, k]) => !ay || rows.every(r => !r.f || (r.f[k] > lo - span * .6 && r.f[k] < hi + span * .6)));
+  const ln = (ay ? [['5 Tage', 's5', '#fff']] : [['EMA 21', 'e21', 'var(--e21)'], ['EMA 9', 'e9', '#fff']]).filter(([, k]) => !ay || rows.every(r => !r.f || (r.f[k] > lo - span * .6 && r.f[k] < hi + span * .6)));
   if (daily) for (const r of rows) for (const [, k] of ln) { lo = Math.min(lo, r.f[k]); hi = Math.max(hi, r.f[k]); }
   const pad = (hi - lo) * .05; lo -= pad; hi += pad;
   const R = 92, B = 26, x = i => (i + .5) * (W - R) / rows.length, y = v => 6 + (hi - v) / (hi - lo) * (H - B - 6), cw = Math.max(2, Math.min(13, (W - R) / rows.length * .66));
@@ -199,7 +213,7 @@ function hover(svg, tip, pick, html) {
   const out = () => { tip.style.opacity = 0; svg.querySelector('#xh')?.setAttribute('visibility', 'hidden'); }; svg.addEventListener('pointerleave', out);
 }
 hover($('ch'), $('ct'), mx => { if (!scale || mx > scale.W - scale.R) return; const i = Math.min(scale.rows.length - 1, Math.max(0, Math.floor(mx / (scale.W - scale.R) * scale.rows.length))), X = scale.x(i); return { item: scale.rows[i], x: X, on() { const h = $('ch').querySelector('#xh'); h.setAttribute('x1', X); h.setAttribute('x2', X); h.setAttribute('visibility', 'visible'); } }; },
-  r => `<b>${scale.daily ? dt(r.t) : dt(r.d) + ' ' + new Date(r.t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'}</b><br>Eröffnung ${nf(r.o)}, Schluss ${nf(r.c)}<br>Hoch ${nf(r.h)}, Tief ${nf(r.l)}${r.f ? (S.prof === 'ay' ? `<br>Schnitt 5 Tage ${nf(r.f.s5)}, 200 Tage ${nf(r.f.s200)}` : `<br>EMA 9 ${nf(r.f.e9)}, EMA 21 ${nf(r.f.e21)}`) : ''}`);
+  r => `<b>${scale.daily ? dt(r.t) : dt(r.d) + ' ' + new Date(r.t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'}</b><br>Eröffnung ${nf(r.o)}, Schluss ${nf(r.c)}<br>Hoch ${nf(r.h)}, Tief ${nf(r.l)}${r.f ? (S.prof === 'ay' ? `<br>Schnitt der letzten 5 Tage ${nf(r.f.s5)}` : `<br>EMA 9 ${nf(r.f.e9)}, EMA 21 ${nf(r.f.e21)}`) : ''}`);
 
 // ---------- Alarm ----------
 const fired = new Set(); let ac;
@@ -328,14 +342,14 @@ function bell() { $('alarm').setAttribute('aria-pressed', S.alarm); $('alarm').t
 $('alarm').addEventListener('click', async () => { S.alarm = !S.alarm; save(); bell(); lock(); if (S.alarm) { beep(); let p = 'x'; try { p = await Notification.requestPermission(); } catch {} toast(p === 'granted' ? 'Alarm an: Ton und Mitteilung bei Signalen und Auffälligkeiten, solange die Seite offen ist.' : IOS && !APP ? 'Alarm an: Ton und Hinweis, solange diese Seite sichtbar ist. Für Mitteilungen lege sie zuerst auf den Home-Bildschirm.' : 'Alarm an: Ton und Hinweis auf dieser Seite. Mitteilungen erlaubt dein Browser hier nicht.'); } });
 $('acct').addEventListener('change', e => { S.acct = Math.max(100, +e.target.value.replace(/[^\d]/g, '') || 10000); e.target.value = nf(S.acct, 0); save(); detail(); runBt(); }); $('risk').addEventListener('change', e => { S.risk = +e.target.value; save(); detail(); });
 act('key', 'kfb', async () => { S.key = $('key').value.trim(); save(); toast(S.key ? 'Schlüssel gespeichert.' : 'Schlüssel gelöscht.'); if (avail) for (const s of S.watch) if (!avail.has(cn(s)) && exOf(s) === 'US') { await load(s); if (S.key && st[s].src !== 'td') { say(`${s}: ${st[s].err || 'Mit diesem Schlüssel kommen keine Kurse'}.`); st[s].err = ''; } } sortList(); detail(); });
-act('q', 'askb', () => { const q = judge(S.sel), f = $('q').value.trim() || $('q').placeholder; const t = `${f}\n\nAktie: ${S.sel}${nm(S.sel) ? ' (' + nm(S.sel) + ')' : ''}, Richtung ${S.side > 0 ? 'Long' : 'Short'}, Stand ${new Date().toLocaleString('de-DE')}\n` + (q ? `Kurs ${usd(st[S.sel].px ?? q.price)}, ${S.prof === 'ay' ? `5-Tage-Schnitt ${usd(q.f.s5)}, 200-Tage-Schnitt ${usd(q.f.s200)}` : `EMA 9 ${nf(q.f.e9)}, EMA 21 ${nf(q.f.e21)}, EMA 50 ${nf(q.f.e50)}`}, Tagesspanne ${nf(q.f.adr, 1)} %\n${zahlen(S.sel)?.text || ''}\n` + explain(S.sel, q).map(([a, b, d, z]) => `- ${b}: ${(a ?? z) ? 'ja' : 'nein'} (${d})`).join('\n') : '') + `\n\nPrüfe das anhand dieser ${S.prof === 'ay' ? 'Regel für kurzfristige Gegenbewegungen: gekauft wird, wenn eine langfristig steigende Aktie drei übliche Tagesspannen unter ihr 5-Tage-Hoch gefallen ist und sich vom Tagestief löst. Notfall-Stop drei Tagesspannen unter dem Einstieg, Verkauf beim ersten Tagesschluss über dem 5-Tage-Schnitt, spätestens nach 5 Handelstagen. Bei Leerverkäufen gespiegelt.' : 'Rücksetzer-Regel (Rücksetzer an EMA 9 oder 21, Rückeroberung, 15-Minuten-Hoch, Stop am Tagestief).'} Antworte kurz auf Deutsch und nenne auch Gegenargumente. Keine Anlageberatung.`; window.open('https://claude.ai/new?q=' + encodeURIComponent(t), '_blank', 'noopener'); });
+act('q', 'askb', () => { const q = judge(S.sel), f = $('q').value.trim() || $('q').placeholder; const t = `${f}\n\nAktie: ${S.sel}${nm(S.sel) ? ' (' + nm(S.sel) + ')' : ''}, Richtung ${S.side > 0 ? 'Long' : 'Short'}, Stand ${new Date().toLocaleString('de-DE')}\n` + (q ? `Kurs ${usd(st[S.sel].px ?? q.price)}, ${S.prof === 'ay' ? `5-Tage-Schnitt ${usd(q.f.s5)}` : `EMA 9 ${nf(q.f.e9)}, EMA 21 ${nf(q.f.e21)}, EMA 50 ${nf(q.f.e50)}`}, Tagesspanne ${nf(q.f.adr, 1)} %\n${zahlen(S.sel)?.text || ''}\n` + explain(S.sel, q).map(([a, b, d, z]) => `- ${b}: ${(a ?? z) ? 'ja' : 'nein'} (${d})`).join('\n') : '') + `\n\nPrüfe das anhand dieser ${S.prof === 'ay' ? 'Regel für kurzfristige Gegenbewegungen: gekauft wird, wenn eine Aktie mit mindestens 4 % üblicher Tagesspanne drei übliche Tagesspannen unter ihr 5-Tage-Hoch gefallen ist, auch ihr Index mindestens 0,3 % im Minus steht und sie sich vom Tagestief löst. Notfall-Stop drei Tagesspannen unter dem Einstieg, Verkauf beim ersten Tagesschluss über dem 5-Tage-Schnitt, spätestens nach 5 Handelstagen. Bei Leerverkäufen gespiegelt.' : 'Rücksetzer-Regel (Rücksetzer an EMA 9 oder 21, Rückeroberung, 15-Minuten-Hoch, Stop am Tagestief).'} Antworte kurz auf Deutsch und nenne auch Gegenargumente. Keine Anlageberatung.`; window.open('https://claude.ai/new?q=' + encodeURIComponent(t), '_blank', 'noopener'); });
 new ResizeObserver(() => { draw(); drawBt(); drawMc(); }).observe(document.body);
 
 // ---------- Übungsdepot: kauft und verkauft ohne echtes Geld nach denselben Regeln wie der Rücktest ----------
 const DK = 'ay-depot-1', jetzt = () => Math.floor(Date.now() / 1e3); let DP; try { DP = JSON.parse(localStorage.getItem(DK)); } catch {}
-const depotNeu = () => ({ v: 2, t0: jetzt(), acct: S.acct, risk: S.risk, q0: null, z: {}, tr: [], w: {} }); if (!DP?.z || !Array.isArray(DP.tr)) DP = depotNeu();
-const DPalt = !(DP.v >= 2); if (DPalt) { // neue AY-Regeln: nur ihr Depot beginnt von vorn, die anderen laufen weiter
-  for (const o of [DP.z, DP.w ??= {}]) for (const k in o) if (k.startsWith('ay|')) delete o[k]; DP.tr = DP.tr.filter(t => t.p !== 'ay'); DP.ab = { ay: jetzt() }; DP.qab = {}; DP.v = 2; }
+const depotNeu = () => ({ v: 3, t0: jetzt(), acct: S.acct, risk: S.risk, q0: null, z: {}, tr: [], w: {} }); if (!DP?.z || !Array.isArray(DP.tr)) DP = depotNeu();
+const DPalt = !(DP.v >= 3); if (DPalt) { // neue AY-Regeln: nur ihr Depot beginnt von vorn, die anderen laufen weiter
+  for (const o of [DP.z, DP.w ??= {}]) for (const k in o) if (k.startsWith('ay|')) delete o[k]; DP.tr = DP.tr.filter(t => t.p !== 'ay'); DP.ab = { ay: jetzt() }; DP.qab = {}; DP.v = 3; }
 const depotT0 = p => DP.ab?.[p] ?? DP.t0, depotQ0 = p => DP.ab?.[p] ? DP.qab?.[p] : DP.q0;
 const depotSave = () => { try { localStorage.setItem(DK, JSON.stringify(DP)); } catch {} };
 function depotOffen(p) { return [...new Set(Object.entries(DP.z).filter(([k, z]) => z.pos && (!p || k.startsWith(p + '|'))).map(([k]) => k.split('|')[1]))]; }
@@ -344,14 +358,16 @@ function depotDabei() { let n = 0; for (const p in PROF) { for (const s of S.wat
 const depotStand = {}; let nachLauf = false;
 const depotFehlt = s => { const x = st[s], ab = Math.max(depotAb(s) - DAY, Date.now() - 51 * DAY); return x?.src === 'live' && x.ab > ab ? ab : 0; }; // Kerzen zwischen letztem Besuch und dem, was schon geladen ist
 async function depotNach() { // nach längerer Pause: ältere Kerzen gedrosselt holen, sonst sperrt die Kursquelle
-  if (nachLauf) return; const L = [...new Set([...S.watch, ...depotOffen()])].filter(depotFehlt); if (!L.length) return; nachLauf = true; depotUi();
+  if (nachLauf) return; const L = [...new Set([...S.watch, ...depotOffen()])].filter(depotFehlt); if (!L.length) return; nachLauf = true; depotUi(); const von = Math.min(...L.map(depotFehlt));
+  for (const k in HLI) { const x = st[k]; if (x?.src !== 'live' || !(x.ab > von)) continue; const bis = x.ab; try { for (const b of await candles(k, '15m', von, bis)) if (!x.m.has(b[0])) x.m.set(b[0], [b[0], ...b.slice(1).map(v => v * (IK[k] || 1))]); x.ab = von; x.ver++; } catch {} await sleep((20 + (bis - von) / DAY * 1.6) * 70); } // Indexkurse für denselben Zeitraum
   for (const s of L) { const ab = depotFehlt(s), x = st[s]; if (!ab) continue; const bis = x.ab; try { for (const b of await candles(s, '15m', ab, bis)) if (!x.m.has(b[0])) x.m.set(b[0], b); x.ab = ab; x.ver++; } catch {} await sleep((20 + (bis - ab) / DAY * 1.6) * 70); }
   nachLauf = false; depotAlle(true); depotUi();
 }
 function depotLauf(s) { // neue abgeschlossene Viertelstunden einer Aktie abarbeiten
-  const c = calc(s), x = st[s]; if (!c?.last || !['live', 'file', 'td'].includes(x.src) || depotFehlt(s)) return []; const ex = exOf(s), lim = x.src === 'file' ? x.at : jetzt() - 10, m = c.bars.filter(b => b[0] + 900 <= lim); if (!m.length) return [];
+  const c = calc(s), x = st[s]; if (!c?.last || !['live', 'file', 'td'].includes(x.src) || depotFehlt(s)) return []; const ex = exOf(s), ik = idxOf(s), ib = ixBis(ik), alleK = c.bars.filter(b => b[0] + 900 <= (x.src === 'file' ? x.at : jetzt() - 10)), warten = alleK.filter(b => b[0] + 900 > ib).length <= 8; if (!ib && HLI[ik] && jetzt() - T0 / 1e3 < 300) return []; // erst mit den Indexkursen rechnen, aber höchstens zwei Stunden darauf warten
+  const m = warten ? alleK.filter(b => b[0] + 900 <= ib) : alleK, lim = warten && m.length < alleK.length ? m.at(-1)?.[0] + 900 : x.src === 'file' ? x.at : jetzt() - 10; if (!m.length) return [];
   const L = Engine.ny(m[m.length - 1][0], ex).d, n = Engine.ny(lim, ex), offen = n.d > L || n.m >= Engine.dayEnd(L, ex) ? '' : L, key = m[m.length - 1][0] + offen; if (depotStand[s] === key) return []; depotStand[s] = key;
-  const D = { d: c.daily.filter(q => q[0] <= L), m, ex }, ev = [];
+  const D = { d: c.daily.filter(q => q[0] <= L), m, ex, im: ixGang(ik) }, ev = [];
   for (const p in PROF) {
     const z = DP.z[p + '|' + s]; if (!z) continue; const alt = z.pos?.t, out = [], P = { ...Engine.DEF, ...PROF[p], partR: 3 };
     Engine.walk(s, D, 1, P, d => market(d, ex === 'DE'), z, out, { offen, luecke: true, ende: d => Date.parse(d + (ex === 'DE' ? 'T16:30Z' : 'T21:00Z')) / 1e3 });
@@ -607,23 +623,28 @@ tbForm('neu');
 const SELL = { std: { part: 15, partR: 3 }, h1: { part: 50, partR: 1 }, r1: { part: 100, partR: 1 }, r2: { part: 100, partR: 2 }, d3: { part: 0, days: 3 }, t3: { part: 100, partR: 2, days: 3, trail: 0 }, ema: { part: 0 }, ay: {}, p1: { part: 100, pct: 1 }, p3: { part: 100, pct: 3 }, d1: { part: 0, days: 1 } };
 const VK = { ay: [['ay', 'Nach den AY-Regeln'], ['p1', 'Alles bei +1 %'], ['p3', 'Alles bei +3 %'], ['d1', 'Am selben Tag']], luk: [['std', '15 % bei 3 R, Rest nach EMA'], ['h1', 'Hälfte bei 1 R, Rest nach EMA'], ['r1', 'Alles bei 1 R'], ['r2', 'Alles bei 2 R'], ['p3', 'Alles bei +3 %'], ['d3', 'Spätestens nach 3 Tagen'], ['d1', 'Am selben Tag'], ['t3', '2 R, spätestens 3. Tag'], ['ema', 'Kein festes Ziel']] };
 const PRE = ay => ay ? { sell: 'ay', w: 3 } : { sell: 'std', trail: 9, w: .5 }; // Vorgaben beim Wechsel des Regelwerks
-const BT = { side: 1, prof: 'ay', stop: 'lod', risk: .3, t: 'q', n: 20, trail: 9, ...PRE(true) }, BD = Object.fromEntries(BTS.map(s => [s, { d: Engine.mergeDaily(BASE[s].d, BASE[s].m), m: BASE[s].m, ix: IXS[idxOf(s)] || BASE[idxOf(s)].d }])), BQ = Engine.mergeDaily(BASE.QQQ.d, BASE.QQQ.m); let bt = [], bs, LX, LXp;
+const BT = { side: 1, prof: 'ay', stop: 'lod', risk: .3, t: 'q', n: 20, trail: 9, ...PRE(true) }, BD = Object.fromEntries(BTS.map(s => [s, { d: Engine.mergeDaily(BASE[s].d, BASE[s].m), m: BASE[s].m, ix: IXS[idxOf(s)] || BASE[idxOf(s)].d }])), BQ = Engine.mergeDaily(BASE.QQQ.d, BASE.QQQ.m), GQ = {}, GL = {}; let bt = [], bs, LX, LXp;
 async function auspacken(b) {
   const u = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), hl = new DataView(u.buffer).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(u.subarray(4, 4 + hl))); let p = 4 + hl;
   const v = () => { let n = 0, k = 1, c; do { c = u[p++]; n += (c & 127) * k; k *= 128; } while (c > 127); return n % 2 ? -(n + 1) / 2 : n / 2; };
   const ser = (t, unit, f, key) => { const n = v(), T = []; for (let i = 0; i < n; i++) T.push(key(t += v() * unit)); const C = [0, 1, 2, 3].map(() => Array.from({ length: n }, v)); let q = 0; return T.map((k, i) => { const o = q + C[0][i], c = o + C[3][i]; q = c; return [k, o / f, (Math.max(o, c) + C[1][i]) / f, (Math.min(o, c) - C[2][i]) / f, c / f]; }); };
-  const L = { from: H.from, l: {}, q: {}, ix: {} }, iso = n => new Date(n * 864e5).toISOString().slice(0, 10), t = x => x;
+  const L = { from: H.from, l: {}, q: {}, ix: {}, im: {}, los: H.los }, iso = n => new Date(n * 864e5).toISOString().slice(0, 10), t = x => x;
   for (const [s, f, x] of H.s) { const d = ser(Date.parse(H.d0 + 'T00:00Z') / 864e5, 1, f, iso); if (IXN[s]) { L.ix[s] = d; continue; } L.l[s] = { d, m: ser(H.h0, 1800, f, t) }; if (x) L.q[s] = { d, m: ser(H.q0, 900, f, t) }; }
+  if (H.im) for (const [s, f] of H.s) if (IXN[s]) L.im[s] = ser(H.h0, 1800, f, t); // Indexkurse je Stunde
   L.Q = L.ix.QQQ; return L;
 }
 const holen = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.arrayBuffer(); };
-let LZ, LZp; const lang = () => LXp ??= (async () => LX = await auspacken(WEB ? await holen('lang.bin') : Uint8Array.from(atob($('lang').textContent.trim()), c => c.charCodeAt(0))))().catch(e => { LXp = null; throw e; }); // langer Zeitraum und 14 Zusatzaktien: erst auspacken, wenn sie gebraucht werden
-const zufall = () => LZp ??= (async () => LZ = await auspacken(await holen((WEB ? '' : 'https://yarayan.github.io/Borsen-Scanner/') + 'zufall.bin')))().catch(e => { LZp = null; throw e; }); // 100 ausgeloste Aktien
+let LZ, LZp; const lang = () => LXp ??= (async () => LX = await auspacken(WEB ? await holen('lang.bin?v=2') : Uint8Array.from(atob($('lang').textContent.trim()), c => c.charCodeAt(0))))().catch(e => { LXp = null; throw e; }); // langer Zeitraum und 14 Zusatzaktien: erst auspacken, wenn sie gebraucht werden
+const zufall = () => LZp ??= (async () => LZ = await auspacken(await holen((WEB ? '' : 'https://yarayan.github.io/Borsen-Scanner/') + 'zufall.bin?v=2')))().catch(e => { LZp = null; throw e; }); // 100 ausgeloste Aktien
 const held = (d, from) => { const i = d.findIndex(x => x[0] >= from); return i > 0 ? 100 * (d[d.length - 1][4] / d[i - 1][4] - 1) : null; };
+// Index im Tagesverlauf für den Rücktest: seit Oktober in Viertelstunden, im langen Zeitraum in Stunden
+const btGang = (k, X) => X ? (GL[X.los ? 'z' + k : k] ??= X.im[k] ? Engine.gang(X.im[k].map(b => [b[0] + 3600, b[4]]), X.ix[k]) : () => null)
+  : (GQ[k] ??= (() => { const w = SNAP.im[k]; if (!w) return Engine.gang(BASE.QQQ.m.map(b => [b[0] + 900, b[4]]), BQ); let p = 0; return Engine.gang(w.split(',').map((v, i) => [times[i] + 900, (p += +v) / 100]), k === 'SPY' ? SNAP.im.d.split(' ').map(x => { const [d, c] = x.split(':'); return [d, +c / 100]; }) : IXS[k]); })());
 function runBt() {
   const long = BT.t === 'l', los = BT.n === 100, big = long || BT.n !== 20, X = los ? LZ : LX;
   if (big && !X) { $('bh').textContent = los ? 'Lade die 100 ausgelosten Aktien …' : 'Lade die zusätzlichen Kurse …'; (los ? zufall : lang)().then(runBt, () => { BT.t = 'q'; BT.n = 20; btUps.forEach(f => f()); runBt(); toast(los || (WEB && !navigator.onLine) ? 'Die zusätzlichen Kurse brauchen beim ersten Mal eine Verbindung.' : 'Die zusätzlichen Kurse ließen sich nicht laden. Dafür braucht es einen aktuellen Browser, am iPhone ab iOS 16.4.'); }); return; }
   const from = long ? X.from : '2026-10-01', D = los ? (long ? LZ.l : LZ.q) : long ? (BT.n === 34 ? LX.l : Object.fromEntries(BTS.map(s => [s, LX.l[s]]))) : BT.n === 34 ? { ...BD, ...LX.q } : BD, Q = long ? X.Q : BQ, orT = long ? 'Tief der 1. Stunde' : '15-Min-Tief';
+  for (const s in D) D[s].im = btGang(idxOf(s), long ? X : null);
   bt = Engine.backtest(D, Q, from, BT.side ? [BT.side] : [1, -1], { ...Engine.DEF, ...PROF[BT.prof], partR: 3, pct: 0, ...(BT.prof === 'ay' ? {} : { days: 0, trail: BT.trail }), ...SELL[BT.sell], stopMode: BT.stop, stopAdr: BT.w, stopMax: 10 * BT.w });
   bs = Engine.stats(bt); const mx = PROF[BT.prof].maxPos || Engine.DEF.maxPos, K = Engine.account(bt, D, Q.map(x => x[0]).filter(d => d >= from), BT.risk, mx); $('bst').querySelector('[data-v=or]').textContent = orT; $('btr').querySelectorAll('button').forEach(b => b.disabled = BT.sell === 't3' || BT.sell === 'd1');
   $('bwv').textContent = nf(BT.w, 1) + '-fach'; $('bwl').textContent = BT.prof === 'ay' ? 'Notfall-Stop bei' : 'Stop höchstens'; for (const i of ['bst', 'btr']) $(i).parentNode.hidden = BT.prof === 'ay'; $('brv').textContent = nf(BT.risk, 1) + ' %';

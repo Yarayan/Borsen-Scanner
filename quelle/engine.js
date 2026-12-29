@@ -10,30 +10,30 @@ const Engine = (() => {
   }
   const DEF = { minAdr: 5, stopAdr: 0.5, stopMax: 5, risk: 0.3, maxPos: 25, part: 15, partR: 3, trail: 9, market: true, lastEntry: 930, orMin: 15, stopMode: 'lod', slip: 0.05, loose: false };
 
-  function features(daily) { // je Tag: EMA 9/21/50, ADR20, 200-Tage-Schnitt, Tief und Hoch der letzten 50 und 5 Tage, jeweils inkl. dieses Tages; s4 = Schnitt der letzten 4 Schlüsse
-    const k9 = 2 / 10, k21 = 2 / 22, k50 = 2 / 51; let a, b, c, w = 0; const out = [];
+  function features(daily) { // je Tag: EMA 9/21/50, ADR20, Tief und Hoch der letzten 50 und 5 Tage, jeweils inkl. dieses Tages; s4 = Schnitt der letzten 4 Schlüsse
+    const k9 = 2 / 10, k21 = 2 / 22, k50 = 2 / 51; let a, b, c; const out = [];
     daily.forEach((x, i) => {
       const p = x[4]; a = i ? a + k9 * (p - a) : p; b = i ? b + k21 * (p - b) : p; c = i ? c + k50 * (p - c) : p;
       let s = 0, n = 0; for (let j = Math.max(0, i - 19); j <= i; j++) { s += daily[j][2] / daily[j][3] - 1; n++; }
       let lo = x[3], hi = x[2]; for (let j = Math.max(0, i - 49); j < i; j++) { if (daily[j][3] < lo) lo = daily[j][3]; if (daily[j][2] > hi) hi = daily[j][2]; }
       let l5 = x[3], h5 = x[2], z = 0; for (let j = Math.max(0, i - 4); j < i; j++) { if (daily[j][3] < l5) l5 = daily[j][3]; if (daily[j][2] > h5) h5 = daily[j][2]; } for (let j = Math.max(0, i - 3); j <= i; j++) z += daily[j][4];
-      w += p; if (i >= 200) w -= daily[i - 200][4];
-      out.push({ d: x[0], c: p, h: x[2], l: x[3], e9: a, e21: b, e50: c, adr: 100 * s / n, n: i + 1, lo50: lo, hi50: hi, lo5: l5, hi5: h5, s4: z / Math.min(4, i + 1), s5: (z + (i > 3 ? daily[i - 4][4] : 0)) / Math.min(5, i + 1), s200: w / Math.min(200, i + 1) });
+      out.push({ d: x[0], c: p, h: x[2], l: x[3], e9: a, e21: b, e50: c, adr: 100 * s / n, n: i + 1, lo50: lo, hi50: hi, lo5: l5, hi5: h5, s4: z / Math.min(4, i + 1), s5: (z + (i > 3 ? daily[i - 4][4] : 0)) / Math.min(5, i + 1) });
     });
     return out;
   }
-  // Rücksetzer kaufen (AY-Regeln): langfristig aufwärts, P.tief übliche Tagesspannen unter dem Hoch der letzten 5 Tage, erste Erholung vom Tagestief
-  function dip(f, bars, side, P, px) {
+  // Rücksetzer kaufen (AY-Regeln): P.tief übliche Tagesspannen unter dem Hoch der letzten 5 Tage,
+  // der eigene Index mindestens P.ixab % unter seinem letzten Schluss, erste Erholung vom Tagestief. im = Index gegen Vortag in %
+  function dip(f, bars, side, P, px, im) {
     const s = side, far = b => s > 0 ? b[3] : b[2], live = bars.length > 0, price = px ?? (live ? bars[bars.length - 1][4] : f.c), a = f.adr / 100, ref = s > 0 ? f.hi5 : f.lo5, lvl = ref * (1 - s * P.tief * a);
     let ext = null; for (const b of bars) ext = ext == null || s * (far(b) - ext) < 0 ? far(b) : ext; if (live && px != null && s * (px - ext) < 0) ext = px;
     const turn = live ? ext * (1 + s * P.dreh * a) : null, stop = live ? price * (1 - s * P.stopAdr * a) : null, c = {
-      lang: f.n >= 50 && s * (f.c - f.s200) > 0, spanne: f.adr >= P.minAdr, fall: live && s * (price - lvl) <= 0 };
+      spanne: f.adr >= P.minAdr, fall: live && s * (price - lvl) <= 0, index: im != null && s * Math.round(im * 100) <= -Math.round(P.ixab * 100) };
     c.dreh = c.fall && bars.length > 1 && s * (price - turn) >= 0; // erst nach der ersten Kerze und nur, solange der Kurs noch jenseits der Marke steht
     return { c, n: Object.values(c).filter(Boolean).length, signal: Object.values(c).every(Boolean), price, stop, width: live ? 100 * P.stopAdr * a : null, maxW: 100 * P.stopAdr * a, orLvl: null, lvl, lname: null, side, live, f, target: null, ref, ext, turn, tage: s * (ref - price) / (ref * a) };
   }
   // f = Merkmale des Vortags, bars = heutige 15-Min-Kerzen bis jetzt, side = +1 Long / -1 Short
-  function check(f, bars, mkt, side, P, px, rs) { // rs = Vorsprung der Aktie vor ihrem Index in 3 Monaten
-    if (P.tief) return dip(f, bars, side, P, px);
+  function check(f, bars, mkt, side, P, px, rs, im) { // rs = Vorsprung der Aktie vor ihrem Index in 3 Monaten
+    if (P.tief) return dip(f, bars, side, P, px, im);
     const s = side, far = b => s > 0 ? b[3] : b[2], near = b => s > 0 ? b[2] : b[3];
     const price = px ?? (bars.length ? bars[bars.length - 1][4] : f.c);
     let ext = null; for (const b of bars) ext = ext == null || s * (far(b) - ext) < 0 ? far(b) : ext;
@@ -84,6 +84,14 @@ const Engine = (() => {
     return [...m.values()].sort((a, b) => a[0] < b[0] ? -1 : 1);
   }
 
+  const takt = b => { let m = 3600; for (let i = 1; i < b.length; i++) m = Math.min(m, b[i][0] - b[i - 1][0]); return b.length > 1 ? m : 900; }; // Kerzenlänge in Sekunden
+  // Gang eines Index: (Tag, Zeitpunkt) -> Stand gegen den letzten Schluss davor in %, nur mit Kursen, die da schon feststanden. Ohne Zeitpunkt: letzter Stand des Tages
+  // enden = [[Ende der Kerze, Schluss], …], schluss = [[Tag, …, Schluss], …], beides aufsteigend
+  function gang(enden, schluss, ex = 'US') {
+    const T = new Map(), tag = new Map(schluss.map((x, i) => [x[0], i])); for (const e of enden) { const d = ny(e[0] - 1, ex).d; T.has(d) ? T.get(d).push(e) : T.set(d, [e]); }
+    return (d, t) => { const L = T.get(d); if (!L) return null; let p = t == null ? L[L.length - 1][1] : null; if (t != null) for (const e of L) { if (e[0] > t) break; if (t - e[0] < 3600) p = e[1]; } if (p == null) return null;
+      let i = tag.get(d); if (i == null) i = upTo(schluss, d) + 1; const v = schluss[i - 1]; return v ? 100 * (p / v[v.length - 1] - 1) : null; };
+  }
   // Eine Aktie Kerze für Kerze durchgehen. z = Zustand (offene Position, letzte Kerze, letzter abgeschlossener Tag), damit das
   // Übungsdepot später genau dort weitermacht, wo es aufgehört hat. o.offen = heutiger Tag, dessen Schlusskurs noch nicht feststeht
   function walk(sym, D, s, P, mk, z, out, o = {}) {
@@ -103,7 +111,7 @@ const Engine = (() => {
           if (P.part && !pos.partDone && s * (near(b) - pos.target) >= 0) { teil(d); if (P.part === 100) { close(pos.target, b[0] + (bars[1] ? bars[1][0] - bars[0][0] : 900), 'Ziel erreicht'); continue; } }
           const r = s * (near(b) - pos.entry) / pos.R; if (r > pos.mfe) pos.mfe = r;
         } else if (z.ein !== d && d >= from && k >= 1 && ny(b[0], ex).m + 15 <= late) {
-          const q = check(f, bars.slice(0, k + 1), mk(d), s, P, undefined, R?.[i - 1]);
+          const q = check(f, bars.slice(0, k + 1), mk(d), s, P, undefined, R?.[i - 1], D.im?.(d, b[0] + takt(bars)));
           if (q.signal) { const e = q.price * (1 + s * P.slip / 100), p = z.pos = { sym, side: s, t: b[0] + 900, d, entry: e, stop: q.stop, R: Math.abs(e - q.stop), left: 1, r: 0, mfe: 0, lname: q.lname, width: 100 * Math.abs(e - q.stop) / e }; p.target = P.pct ? e * (1 + s * P.pct / 100) : e + s * P.partR * p.R; p.n = 0; z.ein = d; }
         }
       }
@@ -145,6 +153,6 @@ const Engine = (() => {
     }
     for (const { t, sz } of op) cash += sz * t.width / 100 * t.r; return { ret: 100 * (cash - 1), dd: 100 * dd, taken };
   }
-  return { ny, EX, dayEnd, DEF, features, check, splitDays, mergeDaily, backtest, stats, account, rel, walk };
+  return { gang, ny, EX, dayEnd, DEF, features, check, splitDays, mergeDaily, backtest, stats, account, rel, walk };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

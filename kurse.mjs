@@ -22,6 +22,8 @@ async function yahoo(sym, iv, range, mal = 4) {
 const INDEX = { IWB: ['IWB', 'US'], MDAX: ['^MDAXI', 'DE'], DAX: ['^GDAXI', 'DE'] };
 const fertig = (b, ex) => { const h = ort(Date.now() / 1e3, ex); return b.map(x => [ort(x[0], ex).d, ...x.slice(1, 5).map(r4)]).filter(x => x[0] < h.d || (x[0] === h.d && h.m >= EX[ex][2] + 30)); };
 async function index(k) { const [sym, ex] = INDEX[k], d = fertig((await yahoo(sym, '1d', '1y')).b, ex).map(x => [x[0], x[4]]).slice(-170); if (d.length < 21) throw new Error('zu wenige Kurse'); return d; }
+// Index im Tagesverlauf für die AY-Regeln: Ende und Schluss jeder fertigen Viertelstunde der letzten 20 Sitzungen, dazu der letzte Kurs
+async function gang(k) { const [sym, ex] = INDEX[k], [, auf, zu] = EX[ex], q = await yahoo(sym, '15m', '1mo'), at = q.meta.regularMarketTime, m = q.b.filter(b => { const z = ort(b[0], ex).m; return b[0] % 900 === 0 && z >= auf && z < zu && b[0] + 900 <= at + 60; }).map(b => [b[0] + 900, r4(b[4])]).slice(-20 * Math.ceil((zu - auf) / 15)); if (!m.length) throw new Error('keine Viertelstunden'); return { at, p: r4(q.meta.regularMarketPrice ?? m.at(-1)[1]), m }; }
 async function hole({ s, yahoo: sym, name, boerse: ex, index: ix }) {
   const [T, M] = [await yahoo(sym, '1d', '2y'), await yahoo(sym, '15m', '1mo')], [, auf, zu] = EX[ex], m = new Map();
   for (const [t, o, h, l, c] of M.b) { const k = Math.floor(t / 900) * 900, z = ort(k, ex).m; if (z < auf || z >= zu) continue; const v = m.get(k); if (v) { v[2] = Math.max(v[2], h); v[3] = Math.min(v[3], l); v[4] = c; } else m.set(k, [k, o, h, l, c]); }
@@ -31,10 +33,11 @@ async function hole({ s, yahoo: sym, name, boerse: ex, index: ix }) {
   if (!bars.length || d.length < 21) throw new Error('zu wenige Kurse');
   return { n: name, x: ex, ix, at: M.meta.regularMarketTime, d, m: bars };
 }
-let bisher = {}, alti = {}; if (alt) try { const a = await fetch(alt, { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); bisher = j.s || {}; alti = j.i || {}; } } catch {}
-const aus = { t: Math.floor(Date.now() / 1e3), s: {}, i: {} }; let ging = 0;
+let bisher = {}, alti = {}, altj = {}; if (alt) try { const a = await fetch(alt, { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); bisher = j.s || {}; alti = j.i || {}; altj = j.j || {}; } } catch {}
+const aus = { t: Math.floor(Date.now() / 1e3), s: {}, i: {}, j: {} }; let ging = 0;
 for (const a of liste) try { aus.s[a.s] = await hole(a); ging++; console.log(a.s, 'ok, Stand', new Date(aus.s[a.s].at * 1e3).toISOString()); } catch (e) { console.log(`::warning::${a.s}: ${e.message}`); if (bisher[a.s]) aus.s[a.s] = bisher[a.s]; }
 for (const k of new Set(['IWB', 'MDAX', ...liste.map(a => a.index)])) if (INDEX[k]) try { aus.i[k] = await index(k); console.log(k, 'ok, Stand', aus.i[k].at(-1)[0]); } catch (e) { console.log(`::warning::${k}: ${e.message}`); if (alti[k]) aus.i[k] = alti[k]; }
+for (const k of Object.keys(aus.i)) try { aus.j[k] = await gang(k); console.log(k, 'im Tagesverlauf ok, Stand', new Date(aus.j[k].at * 1e3).toISOString()); } catch (e) { console.log(`::warning::${k} im Tagesverlauf: ${e.message}`); if (altj[k]) aus.j[k] = altj[k]; }
 if (Object.keys(aus.s).length) fs.writeFileSync(ziel, JSON.stringify(aus));
 
 const kuerzel = new Map(liste.map(a => [a.s, a.yahoo])); // Kürzel der Seite -> Kürzel bei Yahoo, für die Termine unten
