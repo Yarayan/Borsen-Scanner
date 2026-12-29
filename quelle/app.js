@@ -128,7 +128,7 @@ function rows() {
     const D = el.querySelector('.dots'), key = q ? n.map(c => +!!q.c[c]).join('') : 'x';
     if (D.dataset.k !== key) { if (q && D.children.length - 1 === n.length) n.forEach((c, i) => D.children[i].className = q.c[c] ? 'y' : ''), D.lastChild.textContent = `${k} von ${n.length}`; else D.innerHTML = q ? n.map(c => `<i class="${q.c[c] ? 'y' : ''}"></i>`).join('') + `<span>${k} von ${n.length}</span>` : `<span>${x.err ? esc(x.err) : 'lädt …'}</span>`; D.dataset.k = key; }
     const C = el.querySelector('.chip'), mk = q && S.prof === 'ay' && !q.signal && q.c.spanne ? marke(s) : null, lab = !q ? '' : q.signal ? (q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)) : mk ? (mk.da ? (q.liveNow && k === n.length - 1 ? 'Fast' : 'Marke erreicht') : mk.weg == null ? 'Kein Einstieg' : `Marke ${sg(mk.weg)} %`) : S.prof !== 'ay' && k === n.length - 1 ? 'Fast' : 'Kein Einstieg';
-    if (C.textContent !== lab) { C.textContent = lab; C.className = 'chip' + (q?.signal ? ' sig' : ''); C.hidden = !lab; }
+    if (C.textContent !== lab) { C.textContent = lab; C.className = 'chip' + (q?.signal ? ' sig' : /^(Marke|Fast)/.test(lab) ? ' mk' : ''); C.hidden = !lab; }
   }
 }
 
