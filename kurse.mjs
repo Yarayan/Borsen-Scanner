@@ -134,10 +134,10 @@ async function details(plan, tage) {
   for (let i = 0; i < nah.length; i += 50) { const L = nah.slice(i, i + 50); if (await kalender(-10, 11, L, Z)) L.forEach(s => zOk.add(s)); }
   let zu = 0; await reihum(4, plan, async p => {
     const tag = tage[p.ex], geht = () => Date.now() < ende && zu < 10, fehler = e => { if (/HTTP 40[04]|wenige/.test(e.message)) return; if (!zu++) console.log(`::notice::Detaildatei ${p.s}: ${e.message}`); }; let L = p.lang, A = p.war;
-    if (L?.tag !== tag && geht()) try {
+    if ((L?.tag !== tag || L.n !== 2) && geht()) try { // n: Fassung der Datei, ältere werden neu geholt
       const Y = await yahoo(p.y, '1d', '5y', 2), T = fertig(Y.b, p.ex), d = T.slice(-265), w = new Map(), ab = d.length ? montag(d[0][0]) : ''; if (d.length < 21) throw new Error('zu wenige Kurse');
       for (const x of T) { const k = montag(x[0]); if (k >= ab) break; const v = w.get(k); if (v) { v[2] = Math.max(v[2], x[2]); v[3] = Math.min(v[3], x[3]); v[4] = x[4]; } else w.set(k, [k, ...x.slice(1)]); }
-      const V = Y.b.slice(-T.length).map(x => x[5]), u = V.slice(0, T.length).slice(-21); L = { v: 1, tag, d, w: [...w.values()], u: u.length > 20 && u.at(-1) ? [T.at(-1)[0], u.at(-1), Math.round(u.slice(0, -1).sort((a, b) => a - b)[10])] : null, b: L?.b, z: L?.z, zd: L?.zd, c: Y.meta.currency }; zahl.lang++; await warte(40);
+      const V = new Map(Y.b.map(x => [ort(x[0], p.ex).d, x[5]])), u = T.slice(-21).map(x => V.get(x[0]) || 0); L = { v: 1, n: 2, tag, d, w: [...w.values()], u: u.length > 20 && u.at(-1) ? [T.at(-1)[0], u.at(-1), Math.round(u.slice(0, -1).sort((a, b) => a - b)[10])] : null, b: L?.b, z: L?.z, zd: L?.zd, c: Y.meta.currency }; zahl.lang++; await warte(40);
     } catch (e) { fehler(e); }
     if (!L) { zahl.fehlt++; return; }
     if (p.info) L.b = [p.info[0], p.info[1] == null ? null : +p.info[1].toFixed(4), L.b?.[2], L.b?.[3]];
