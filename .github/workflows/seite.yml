@@ -62,7 +62,7 @@ jobs:
   erklaeren: # Ausführliche Gründe auf Deutsch. Läuft erst nach dem Veröffentlichen der Kurse und nur bei neuen Meldungen; fällt der Teil aus, bleibt die Seite trotzdem aktuell
     needs: seite
     runs-on: ubuntu-latest
-    timeout-minutes: 11
+    timeout-minutes: 12
     continue-on-error: true
     permissions:
       contents: read
@@ -80,17 +80,12 @@ jobs:
         id: plan
         run: mkdir daten && tar -xf artifact.tar -C daten && node ki/erklaeren.mjs plan daten arbeit.json
       - if: steps.plan.outputs.neu == 'ja'
-        uses: actions/cache@v6
-        with:
-          path: modell
-          key: modell-${{ hashFiles('ki/modell.json') }}
-      - if: steps.plan.outputs.neu == 'ja'
         name: Sprachmodell bereitstellen
         run: ki/lade.sh "$PWD/modell/modell.gguf" && cd ki && npm ci --omit=optional --ignore-scripts --no-audit --no-fund
       - if: steps.plan.outputs.neu == 'ja'
         name: Gründe schreiben
         env:
-          SEKUNDEN: 280
+          SEKUNDEN: 330
         run: node ki/erklaeren.mjs schreibe arbeit.json modell/modell.gguf erklaerung.json
       - if: steps.plan.outputs.neu == 'ja'
         uses: actions/upload-artifact@v7

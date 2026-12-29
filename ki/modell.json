@@ -1,6 +1,6 @@
 {
-  "name": "Gemma 4 12B (Google, Apache 2.0), Docker Hub ai/gemma4:12b-qat",
+  "name": "Gemma 4 26B A4B (Google, Apache 2.0), Docker Hub ai/gemma4:26b-a4b-qat",
   "repo": "ai/gemma4",
-  "sha256": "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370",
-  "bytes": 6716356800
+  "sha256": "a7c5bc715f5ff8e99a3e8901ce7d2b42b402c669bf24f7c5250747633d0f5891",
+  "bytes": 14249047104
 }
