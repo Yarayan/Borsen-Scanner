@@ -246,7 +246,7 @@ async function td(s) {
 }
 let ws, wsN = 0, lastMsg = 0;
 function sub(s) { if (ws?.readyState === 1 && (!avail || avail.has(cn(s)))) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: cn(s), interval: '15m' } })); }
-function mids(m) { let any; for (const s of all()) { const v = +m[cn(s)]; if (v && st[s] && st[s].src !== 'td') { st[s].px = HLI[s] ? v * (IK[s] || 1) : v; any = 1; } } if (any) { lastTick = Date.now(); dirty = true; } }
+function mids(m) { let any; for (const s of all()) { const v = +m[cn(s)]; if (v && st[s] && st[s].src !== 'td') { any = 1; if (!HLI[s]) st[s].px = v; else if (IK[s]) st[s].px = v * IK[s]; } } if (any) { lastTick = Date.now(); dirty = true; } }
 function connect() {
   try { ws = new WebSocket('wss://api.hyperliquid.xyz/ws'); } catch { return; }
   ws.onopen = () => { wsN = 0; if (lastMsg && Date.now() - lastMsg > 40000) refresh(); ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: DEX } })); all().forEach(sub); };
