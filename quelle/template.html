@@ -41,7 +41,7 @@ section:not(.nav) .btn{border-color:var(--line)}section:not(.nav) .btn:hover{bac
 .fm{display:flex;gap:8px;margin:0}section:not(.nav) .field{background:var(--bg);border-color:var(--line);color:var(--ink)}.seg button:disabled{opacity:.4;cursor:default}
 .cq{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:10px;font-size:15px}.cq:empty{display:none}.cq b{font-size:17px}.chk .sub{grid-column:1/-1;display:block;font-size:14px;color:var(--mut2);border-top:1px solid var(--line2);padding-top:12px}
 #nojs{background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;margin-bottom:26px;max-width:860px}#nojs b,#nojs span{display:block}.js #nojs{display:none}
-html:not(.js) :is(#depot,.bar,.acct,.ask,.ctl,.chart,#kd,#mgo,.stat .dot){display:none!important}
+html:not(.js) :is(#depot,#puls,.pu,.bar,.acct,.ask,.ctl,.chart,#kd,#mgo,.stat .dot){display:none!important}
 #hint{display:flex;gap:8px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:none;border:1px solid var(--line2);border-radius:12px;padding:10px 16px;margin:0 0 14px}#hint[hidden]{display:none}#hint span{flex:1 1 230px}
 #am{max-width:none;margin:0 0 14px;color:#fff;font-weight:500}#am:empty{display:none}
 .lw{display:flex;flex-direction:column}.lh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 6px 8px;min-height:32px}.lh button{border:0;background:none;color:var(--mut2);text-decoration:underline;text-underline-offset:3px;padding:4px;font-size:14px}
@@ -77,6 +77,12 @@ svg text{font:13px "Red Hat Text",system-ui,sans-serif}
 .ask{display:flex;gap:8px;border-top:1px solid var(--line2);padding-top:16px}.ask input{flex:1}
 .note{font-size:14px;color:var(--mut2);margin-top:14px;max-width:95ch}
 #toast{position:fixed;right:16px;bottom:16px;max-width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;box-shadow:0 12px 40px rgba(0,0,0,.4);transform:translateY(40px);opacity:0;visibility:hidden;transition:transform .45s cubic-bezier(.2,1.2,.4,1),opacity .3s,visibility .45s;z-index:9}#toast.on{transform:none;opacity:1;visibility:visible}
+/* Auffälligkeiten */
+.pu{display:grid;gap:8px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:14px 0}.pu[hidden]{display:none}.pt{display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:space-between;align-items:baseline}.pt b{font-size:18px}.pt span,.ps{font-size:13px;color:var(--mut2);font-variant-numeric:tabular-nums}.pu p{font-size:15px;color:#dfe6f8;max-width:none}
+.pm{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.12)}.pm i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:6px;background:var(--down);transition:width .8s cubic-bezier(.2,.8,.2,1),left .8s cubic-bezier(.2,.8,.2,1)}.pm i.g{background:var(--up)}.pm::before,.pm::after{content:"";position:absolute;z-index:1;top:-4px;bottom:-4px;width:2px;background:#fff;left:16.67%}.pm::after{left:83.33%}.ps{display:flex;justify-content:space-between}
+.pu.auf .pm i{animation:pul2 1.6s infinite}@keyframes pul2{50%{opacity:.55}}
+.pz{display:inline-block;min-width:22px;text-align:center;border-radius:6px;padding:0 4px;margin-right:4px;font-size:13px;line-height:20px;font-weight:700;background:var(--down);color:#0b1433}.pz.g{background:var(--up)}.pz[hidden]{display:none}
+#pl article button{border:0;background:none;padding:0;min-height:32px;text-align:left}#pl article button b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}#pl .g{color:var(--win)}#pl .r{color:var(--loss)}
 /* Abschnitte */
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 48px;align-items:start}
 .lead{margin-top:12px;font-size:17px;color:var(--mut)}
@@ -124,6 +130,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
     <div class="det" id="det">
       <div class="dh"><div><h2 id="dn" style="font-size:22px"></h2><div class="big num"><span id="dp"></span> <span id="dc" class="mut" style="display:inline-block;font-size:18px;font-weight:700"></span></div><div class="cq" id="cq"></div></div>
         <div class="bar" style="margin:0"><div class="seg" id="mode" role="group" aria-label="Zeitraum"><button data-v="d">Tage</button><button data-v="m">15 Minuten</button></div><button class="btn" id="rm">Entfernen</button></div></div>
+      <div class="pu" id="pu" hidden><div class="pt"><b id="pb"></b><span id="pz"></span></div><div class="pm" id="pm" role="img"><i></i></div><div class="ps" aria-hidden="true"><span>schwächer</span><span>üblich</span><span>stärker</span></div><p id="pt"></p></div>
       <div class="tv" id="tv" hidden></div>
       <div class="chart"><svg id="ch" role="img" aria-label="Kerzenchart"></svg><div class="tip" id="ct"></div></div>
       <div class="ver" aria-live="polite"><b id="vt"></b><span class="mut" id="vs"></span></div>
@@ -135,7 +142,16 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   </div>
   <div id="hint" hidden style="margin:18px 0 0"><span>Als App ablegen: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. So bleibt deine Liste erhalten und Mitteilungen werden möglich.</span><button type="button" class="btn" id="hx">Verstanden</button></div>
   <p class="note" id="srcnote">Livekurse: Aktien-Perpetuals auf Hyperliquid, rund um die Uhr, ohne Anmeldung. Sie bilden die Börsenkurse nach. In meiner Stichprobe (5 Aktien, je rund 360 Viertelstunden im Dezember) lag die mittlere Abweichung zum Börsenkurs zwischen 0,03 und 0,18 %. Vor einer echten Order zählt der Kurs deines Brokers.</p>
-  <details class="note" id="kd"><summary>Aktie nicht dabei? Eigenen Datenschlüssel nutzen</summary><p>Hyperliquid führt gut 150 Werte: Aktien, Indizes und Rohstoffe. Für andere US-Aktien kannst du einen kostenlosen Schlüssel von <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener">Twelve Data</a> eintragen. Er bleibt in diesem Browser und geht nur an Twelve Data.</p><div class="fm" id="kf" style="margin:12px 0"><input class="field" id="key" type="password" placeholder="Schlüssel" aria-label="Twelve-Data-Schlüssel" autocomplete="off"><button type="button" class="btn" id="kfb">Speichern</button></div></details>
+  <details class="note" id="kd"><summary>Aktie nicht dabei? Eigenen Datenschlüssel nutzen</summary><p>Hyperliquid führt gut 150 Werte: Aktien, Indizes und Rohstoffe. Für andere US-Aktien kannst du einen kostenlosen Schlüssel von <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener">Twelve Data</a> eintragen. Er bleibt in diesem Browser und geht nur an Twelve Data.</p><div class="fm" id="kf" style="margin:12px 0"><input class="field" id="key" type="password" placeholder="Schlüssel" aria-label="Twelve-Data-Schlüssel" autocomplete="off"><button type="button" class="btn" id="kfb">Speichern</button></div><p>Live-Kurse für IonQ und andere US-Aktien, die Hyperliquid nicht führt, gibt es mit einem kostenlosen Schlüssel von <a href="https://finnhub.io/register" target="_blank" rel="noopener">Finnhub</a>. Auch er bleibt in diesem Browser und geht nur an Finnhub.</p><div class="fm" style="margin:12px 0"><input class="field" id="fkey" type="password" placeholder="Finnhub-Schlüssel" aria-label="Finnhub-Schlüssel" autocomplete="off"><button type="button" class="btn" id="ffb">Speichern</button></div><p id="fs" role="status"></p></details>
+</div></section>
+
+<section class="band" id="puls"><div class="in">
+  <div class="two"><h2 id="ph">Auffälligkeiten</h2><p class="lead" style="margin:0">Alle 10 Sekunden vergleicht die Seite jede Aktie mit ihrem Index und mit ihrer üblichen Bewegung zur selben Uhrzeit. Ein Hinweis heißt: jetzt hinschauen. Er sagt nicht, wohin der Kurs läuft, und zählt nicht zu den Kaufregeln.</p></div>
+  <div class="kpi" id="pk"></div>
+  <p class="mut" style="margin:0 0 18px" id="pv"></p>
+  <div class="uo" id="pl"></div>
+  <button type="button" class="btn" id="px" hidden></button>
+  <details style="margin-top:14px"><summary>Was gilt als auffällig?</summary><p>Während der Börsenzeit: Die Bewegung gegen den Index ist in 15 Minuten mindestens viermal so groß wie um diese Uhrzeit üblich. Der Umsatz folgt 15 bis 30 Minuten später und gilt ab dem Dreifachen als bestätigt. Mit bestätigtem Umsatz reicht auch die dreifache Bewegung.</p><p style="margin-top:10px">Außerbörslich: Die Aktie weicht seit dem letzten Schluss mindestens 3 % und mindestens das Anderthalbfache einer üblichen Tagesbewegung vom Index ab.</p><p style="margin-top:10px">Ohne Livekurs, zum Beispiel bei TUI, zählt nur die letzte fertige Viertelstunde. Der Hinweis kommt dann 15 bis 45 Minuten später. Live geprüft wird nur, solange die Seite offen ist. Auffälligkeiten mit bestätigtem Umsatz trägt der Kursabruf auch nach, wenn sie geschlossen war.</p></details>
 </div></section>
 
 <section class="band alt" id="depot"><div class="in">

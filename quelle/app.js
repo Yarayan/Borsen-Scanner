@@ -99,7 +99,7 @@ const cnt = q => need(q).filter(k => q.c[k]).length;
 const pxOf = (s, q) => st[s].px ?? calc(s)?.F.at(-1)?.c ?? q?.price; // ohne Livekurs der Schlusskurs
 function chg(s, q) { const c = calc(s); if (!c || !c.F.length) return null; const x = st[s], i = c.F.findIndex(f => f.d === c.last), z = sess(Date.now(), exOf(s)), ref = z.open && c.last === z.d ? c.F[i - 1] : c.F[c.F.length - 1]; const p = x.px ?? c.F[c.F.length - 1].c, r = x.px ? ref : c.F[c.F.length - 2]; return r ? 100 * (p / r.c - 1) : null; }
 let order = [];
-const row = s => `<button class="row" data-s="${esc(s)}"><span><b>${esc(s)}</b> <span class="chg nm"></span></span><span class="px"><span class="p"></span></span><span class="dots"></span><span class="chip"></span></button>`;
+const row = s => `<button class="row" data-s="${esc(s)}"><span><b>${esc(s)}</b> <span class="pz" hidden></span><span class="chg nm"></span></span><span class="px"><span class="p"></span></span><span class="dots"></span><span class="chip"></span></button>`;
 // Eigene Aktien immer oben, alle anderen darunter; in beiden Gruppen die mit den meisten erfüllten Kriterien zuerst, bei Gleichstand wie eingegeben
 function rank() {
   const v = Object.fromEntries(S.watch.map(s => { const q = judge(s); return [s, q ? (q.signal ? 100 : 0) + cnt(q) : -1]; })), by = l => l.sort((a, b) => v[b] - v[a]);
@@ -117,6 +117,7 @@ function rows() {
     el.setAttribute('aria-current', s === S.sel); const N = el.querySelector('.nm'), z = asof(s), nt = nm(s) + (z ? (nm(s) ? ' · ' : '') + z : ''); if (N.textContent !== nt) N.textContent = nt;
     const p = pxOf(s, q), ch = chg(s, q), t = p ? nf(p) : '…', pe = el.querySelector('.p');
     if (pe.dataset.t !== t) { pe.innerHTML = `${t} <span class="chg">${ch == null ? '' : sg(ch) + ' %'}</span>`; if (pe.dataset.t && !calm) { pe.classList.remove('fl'); void pe.offsetWidth; pe.classList.add('fl'); } pe.dataset.t = t; }
+    const A = el.querySelector('.pz'), an = pulsAktiv(s), at = an ? pfeil(an.z) : ''; if (A.textContent !== at) { A.textContent = at; A.hidden = !an; A.className = 'pz' + (an?.z > 0 ? ' g' : ''); A.title = an ? 'Auffällige Bewegung' : ''; A.setAttribute('aria-label', an ? `auffällig ${an.z > 0 ? 'nach oben' : 'nach unten'}` : ''); }
     const D = el.querySelector('.dots'), key = q ? n.map(c => +!!q.c[c]).join('') : 'x';
     if (D.dataset.k !== key) { if (q && D.children.length - 1 === n.length) n.forEach((c, i) => D.children[i].className = q.c[c] ? 'y' : ''), D.lastChild.textContent = `${k} von ${n.length}`; else D.innerHTML = q ? n.map(c => `<i class="${q.c[c] ? 'y' : ''}"></i>`).join('') + `<span>${k} von ${n.length}</span>` : `<span>${x.err ? esc(x.err) : 'lädt …'}</span>`; D.dataset.k = key; }
     const C = el.querySelector('.chip'), lab = !q ? '' : q.signal ? (q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)) : k === n.length - 1 ? 'Fast' : 'Kein Einstieg';
@@ -137,14 +138,14 @@ function tv(s) {
 }
 // ---------- Detail ----------
 function detail(anim) {
-  const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return; tv(s);
+  const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return; tv(s); pulsUi();
   $('dn').textContent = s + (nm(s) ? ' · ' + nm(s) : ''); const p = pxOf(s, q), ch = chg(s, q);
   $('dp').textContent = p ? usd(p) : '…'; $('dc').textContent = ch == null ? '' : sg(ch) + ' % zum letzten Schluss';
   if (!q) { $('vt').textContent = x.err || 'Kurse werden geladen'; $('vs').textContent = c && c.F.length ? 'Zu kurze Kurshistorie für die Durchschnitte.' : ''; $('ck').innerHTML = $('plan').innerHTML = $('cq').innerHTML = $('cq').dataset.h = ''; $('ck').dataset.h = ''; $('ch').innerHTML = ''; return; }
   const N = need(), cq = `<span class="dots" aria-hidden="true">${N.map(k => `<i class="${q.c[k] ? 'y' : ''}"></i>`).join('')}</span><b>${cnt(q)} von ${N.length} Kriterien erfüllt</b><span class="mut">${PN[S.prof]}</span>`; if ($('cq').dataset.h !== cq) { $('cq').innerHTML = cq; $('cq').dataset.h = cq; }
   const E = explain(s, q), miss = E.filter(e => e[0] === false).map(e => e[1]), open = E.some(e => e[0] === undefined);
   $('vt').textContent = (S.prof === 'ay' ? 'Die AY-Regeln würden ' : 'Die Regel würde ') + (q.signal ? 'einsteigen' : 'nicht einsteigen');
-  $('vs').textContent = (q.liveNow ? (x.src === 'file' ? `Kurs von ${asof(s)} Uhr, verzögert. ` : 'Stand jetzt. ') : x.src === 'snap' && asof(s) ? `Kein Livekurs für diese Aktie. Stand vom ${dt(q.day)} ` : `Stand der Sitzung vom ${dt(q.day)} `) + (q.signal ? 'Alle Kriterien sind erfüllt.' : miss.length ? 'Es fehlt: ' + miss.join(', ') + '.' : open ? 'Die erste Viertelstunde läuft noch.' : '') + (q.f.n < 50 ? ` Erst ${q.f.n} Handelstage Kurshistorie, die Durchschnitte sind noch unsicher.` : '');
+  $('vs').textContent = (q.liveNow ? (x.src === 'file' && fhFrisch(x) ? `Kurs live, Kerzen von ${uhr(x.at)} Uhr. ` : x.src === 'file' ? `Kurs von ${asof(s)} Uhr, verzögert. ` : 'Stand jetzt. ') : x.src === 'snap' && asof(s) ? `Kein Livekurs für diese Aktie. Stand vom ${dt(q.day)} ` : `Stand der Sitzung vom ${dt(q.day)} `) + (q.signal ? 'Alle Kriterien sind erfüllt.' : miss.length ? 'Es fehlt: ' + miss.join(', ') + '.' : open ? 'Die erste Viertelstunde läuft noch.' : '') + (q.f.n < 50 ? ` Erst ${q.f.n} Handelstage Kurshistorie, die Durchschnitte sind noch unsicher.` : '');
   const h = E.map(([ok, t, d, soft], i) => { const sub = ok === null && E[i - 1][0] !== null ? `<li class="sub">Nur zur Information, zählt bei „${PN[S.prof]}“ nicht</li>` : ''; const y = ok ?? (ok === null ? soft : undefined); return sub + `<li><span class="ic ${ok ? 'y' : ok === false ? '' : 'o'}" aria-label="${y === undefined ? 'offen' : y ? 'erfüllt' : 'nicht erfüllt'}">${y === undefined ? '…' : y ? '✓' : '×'}</span><span>${esc(t)}<small>${esc(d)}</small></span></li>`; }).join('');
   if ($('ck').dataset.h !== h) { $('ck').innerHTML = h; $('ck').dataset.h = h; }
   plan(q); draw(anim);
@@ -216,31 +217,32 @@ const DAY = 864e5, snapEnd = BASE.QQQ.m[BASE.QQQ.m.length - 1][0] * 1e3;
 async function load(s) {
   const x = mk(s), now = Date.now(), base = BASE[s];
   if (avail && !avail.has(cn(s))) { if (S.key && exOf(s) === 'US') { await td(s); if (!x.err) return; const e = x.err; if (FILE?.s[s]) fromFile(s); if (base || FILE?.s[s]) { x.err = e; x.ver++; return; } } if (FILE?.s[s]) return fromFile(s); if (base) { x.err = ''; return; } return td(s); }
-  const ab = Math.max(now - 6 * DAY, base ? snapEnd - 2 * DAY : 0); let intr = await candles(s, '15m', ab), daily = base ? base.d : [];
+  const luecke = base ? now - snapEnd : 0, ein = luecke > 5 * DAY && luecke < 30 * DAY; // ein Abruf für Tage und Viertelstunden, sonst bremst Hyperliquid den Start
+  const ab = ein ? snapEnd - DAY : Math.max(now - 6 * DAY, base ? snapEnd - 2 * DAY : 0); let intr = await candles(s, '15m', ab), daily = base ? base.d : [], ganz = [];
   if (base) { // Maßstab (nur Index) und Aktiensplits prüfen
     const ref = new Map(base.m.map(b => [b[0], b[4]])); let hit = intr.filter(b => ref.has(b[0])).pop();
     if (!hit) { const o = await candles(s, '15m', snapEnd - 2 * DAY).catch(() => []); hit = o.filter(b => ref.has(b[0])).pop(); }
     const k = hit ? ref.get(hit[0]) / hit[4] : 1;
     if (HLI[s]) { IK[s] = k; intr = intr.map(b => [b[0], ...b.slice(1).map(v => v * k)]); }
     else if (hit && Math.abs(k - 1) > .2) { daily = []; x.m.clear(); }
-    const old = new Set(base.m.map(b => b[0])); if (daily.length) intr = intr.filter(b => !old.has(b[0]));
-    if (daily.length && now - snapEnd > 5 * DAY) { const half = (await candles(s, '30m', snapEnd - DAY)).filter(b => !sess().open || Engine.ny(b[0]).d !== sess().d).map(b => HLI[s] ? [b[0], ...b.slice(1).map(v => v * IK[s])] : b); daily = Engine.mergeDaily(daily, half); }
+    ganz = intr; const old = new Set(base.m.map(b => b[0])); if (daily.length) intr = intr.filter(b => !old.has(b[0]));
+    if (daily.length && luecke > 5 * DAY) { const half = (ein ? ganz : (await candles(s, '30m', snapEnd - DAY)).map(b => HLI[s] ? [b[0], ...b.slice(1).map(v => v * IK[s])] : b)).filter(b => !sess().open || Engine.ny(b[0]).d !== sess().d); daily = Engine.mergeDaily(daily, half); }
   }
   if (!daily.length) { const [old, half] = [await candles(s, '1d', now - 330 * DAY), await candles(s, '30m', now - 104 * DAY)]; const h = Engine.mergeDaily([], half), first = h[0]?.[0] || '9'; daily = [...old.map(b => [new Date(b[0] * 1e3).toISOString().slice(0, 10), ...b.slice(1)]).filter(b => b[0] < first && Engine.dayEnd(b[0])), ...h]; const c = Engine.ny(now / 1e3).d; daily = daily.filter(b => b[0] !== c || !sess().open); }
   x.d = daily; x.ab = ab; if (base && daily.length) { const von = Math.min(base.m[Math.max(0, base.m.length - 26 * 6)][0], (depotAb(s) - DAY) / 1e3); for (const b of base.m) if (b[0] >= von) x.m.set(b[0], b); if (ab <= snapEnd) x.ab = base.m[0][0] * 1e3; } for (const b of intr) x.m.set(b[0], b); x.src = 'live'; x.err = ''; x.ver++;
 }
 // ---------- Kursdatei der Webseite (verzögert, wird vom Server alle rund 15 Minuten erneuert) ----------
 async function getFile() {
-  if (!WEB) return; try { const r = await fetch('kurse.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (FILE && FILE.t === j.t) return; FILE = j;
+  if (!WEB) return; try { const r = await fetch('kurse.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (FILE && FILE.t === j.t) { if (!PU) await getPuls(); return; } FILE = j; await getPuls();
     for (const s in j.s) { if (j.s[s].x !== 'US') EXC[s] = j.s[s].x; NAMES[s] ??= j.s[s].n; if (st[s] && !['live', 'td'].includes(st[s].src)) fromFile(s); } } catch {}
 }
-function fromFile(s) { const x = mk(s), k = FILE.s[s]; x.d = k.d; x.m = new Map(k.m.map(b => [b[0], b])); x.at = k.at; x.px = null; x.src = 'file'; x.err = ''; x.ver++; dirty = true; }
-const asof = s => { const x = st[s], c = calc(s); if (!x || !c || (x.src !== 'file' && !(x.src === 'snap' && avail && !avail.has(cn(s))))) return ''; const t = new Date((x.at || c.bars[c.bars.length - 1][0] + 900) * 1e3), h = t.toDateString() === new Date().toDateString(); return h ? t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }); };
+function fromFile(s) { const x = mk(s), k = FILE.s[s]; x.d = k.d; x.m = new Map(k.m.map(b => [b[0], b])); x.at = k.at; x.px = fhFrisch(x) ? x.fh.p : null; x.src = 'file'; x.err = ''; x.ver++; dirty = true; }
+const asof = s => { const x = st[s], c = calc(s); if (!x || !c || fhFrisch(x) || (x.src !== 'file' && !(x.src === 'snap' && avail && !avail.has(cn(s))))) return ''; const t = new Date((x.at || c.bars[c.bars.length - 1][0] + 900) * 1e3), h = t.toDateString() === new Date().toDateString(); return h ? t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }); };
 // ---------- Ersatzquelle: Twelve Data ----------
 async function td(s) {
   const x = mk(s); if (!S.key) { x.err = 'Nicht auf Hyperliquid, Schlüssel nötig'; x.ver++; return; }
-  const g = async (iv, n) => { const r = await (await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(s)}&interval=${iv}&outputsize=${n}&timezone=${iv === '1day' ? 'Exchange' : 'UTC'}&apikey=${encodeURIComponent(S.key)}`)).json(); if (r.status !== 'ok') throw new Error(r.code === 401 ? 'Schlüssel ungültig' : r.code === 429 ? 'Limit erreicht, gleich erneut' : 'Kürzel nicht gefunden'); return r.values.reverse().map(v => [v.datetime, +v.open, +v.high, +v.low, +v.close]); };
-  try { const neu = x.src !== 'td', d = neu || !x.d.length ? (await g('1day', 170)).filter(b => b[0] !== sess().d || !sess().open) : x.d, m = await g('15min', 130); if (neu) x.m = new Map(); x.d = d; for (const b of m) { const t = Date.parse(b[0].replace(' ', 'T') + 'Z') / 1e3; x.m.set(t, [t, ...b.slice(1)]); } x.px = m[m.length - 1][4]; x.src = 'td'; x.err = ''; } catch (e) { x.err = e.message; } x.ver++;
+  const g = async (iv, n) => { const r = await (await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(s)}&interval=${iv}&outputsize=${n}&timezone=${iv === '1day' ? 'Exchange' : 'UTC'}&apikey=${encodeURIComponent(S.key)}`)).json(); if (r.status !== 'ok') throw new Error(r.code === 401 ? 'Schlüssel ungültig' : r.code === 429 ? 'Limit erreicht, gleich erneut' : 'Kürzel nicht gefunden'); return r.values.reverse().map(v => [v.datetime, +v.open, +v.high, +v.low, +v.close, +v.volume || 0]); };
+  try { const von = Date.now() / 1e3 - 20, neu = x.src !== 'td', d = neu || !x.d.length ? (await g('1day', 170)).filter(b => b[0] !== sess().d || !sess().open).map(b => b.slice(0, 5)) : x.d, m = await g('15min', 130); if (neu) x.m = new Map(); x.d = d; for (const b of m) { const t = Date.parse(b[0].replace(' ', 'T') + 'Z') / 1e3; x.m.set(t, [t, ...b.slice(1, 5)]); (x.vol ??= new Map()).set(t, b[5]); } x.volAt = von; x.px = fhFrisch(x) ? x.fh.p : m[m.length - 1][4]; x.src = 'td'; x.err = ''; } catch (e) { x.err = e.message; } x.ver++;
 }
 let ws, wsN = 0, lastMsg = 0;
 function sub(s) { if (ws?.readyState === 1 && (!avail || avail.has(cn(s)))) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'candle', coin: cn(s), interval: '15m' } })); }
@@ -266,11 +268,11 @@ let filling = false;
 async function refresh() { // nach einer Pause fehlende Kerzen nachladen, erst danach wieder Alarm geben
   if (filling || booting) return; if (!avail) return boot(); filling = true; armed = false; await reload(); filling = false; sortList(); depotAlle(true); armed = true; depotNach();
 }
-function start() { depotDabei(); all().forEach(mk); if (!S.watch.includes(S.sel)) S.sel = S.watch[0]; ui(); head(); sortList(); detail(true); depotUi(); connect(); boot(); }
+function start() { depotDabei(); all().forEach(mk); if (!S.watch.includes(S.sel)) S.sel = S.watch[0]; ui(); head(); sortList(); detail(true); depotUi(); pulsListe(); connect(); boot(); }
 let away = 0; // iOS hält die Seite im Hintergrund an: Verbindung danach neu aufbauen
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { away = Date.now(); return; }
-  lock(); if (away && Date.now() - away > 20000) { conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); refresh(); $('tv').dataset.s = ''; tv(S.sel); } away = 0;
+  lock(); if (away && Date.now() - away > 20000) { conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); if (S.fkey) { fwN = 0; fhAuf(); } refresh(); $('tv').dataset.s = ''; tv(S.sel); } away = 0;
 });
 addEventListener('online', () => refresh());
 setInterval(() => { head(); if (dirty && !document.hidden) { dirty = false; rows(); detail(); depotUi(); } if (armed) { alarm(); depotWach(); } }, 1000);
@@ -305,7 +307,7 @@ async function addStock() {
     if (avail && !avail.has(cn(s)) && !S.key && !BASE[s] && !FILE?.s[s]) { $('kd').open = true; return say(`„${raw.trim()}“ gibt es bei Hyperliquid nicht. Prüfe das Kürzel. ${WEB ? 'Fehlende Aktien, auch deutsche, lassen sich in der Projektdatei aktien.json ergänzen. Für US-Aktien geht auch ein eigener Schlüssel, das Feld dafür steht unter dem Scanner.' : 'Bei anderen US-Aktien hilft ein eigener Schlüssel, das Feld dafür steht unter dem Scanner.'}`); }
     mk(s); if (avail) try { await load(s); } catch { st[s].err = 'Laden fehlgeschlagen'; }
     if (st[s].err && !BASE[s]) { const m = st[s].err; delete st[s]; return say(`${s} konnte ich nicht hinzufügen: ${m}.`); }
-    S.watch = [...S.watch, s]; S.mine = [...S.mine, s]; depotDabei(); sub(s); show(`${s}${nm(s) ? ' (' + nm(s) + ')' : ''} ist jetzt in deiner Liste.`);
+    S.watch = [...S.watch, s]; S.mine = [...S.mine, s]; depotDabei(); sub(s); if (S.fkey) { if (fw) fhSub(); else fhAuf(); } show(`${s}${nm(s) ? ' (' + nm(s) + ')' : ''} ist jetzt in deiner Liste.`);
   } finally { adding = false; $('addb').disabled = false; }
 }
 act('tick', 'addb', addStock);
@@ -314,7 +316,7 @@ try { if (WEB) navigator.serviceWorker?.register('sw.js').catch(() => {}); } cat
 $('rs').addEventListener('click', async () => { const neu = STOCKS.filter(s => !S.watch.includes(s)); S.watch = [...STOCKS]; S.mine = [...MINE]; S.hide = false; S.sel = 'NVDA'; neu.forEach(mk); save(); sortList(); detail(true); say('Die voreingestellte Liste ist wieder da.'); if (avail) for (const s of neu) { try { await load(s); sub(s); } catch {} dirty = true; } });
 $('rm').addEventListener('click', () => { if (S.watch.length < 2) return toast('Eine Aktie muss in der Liste bleiben.'); const s = S.sel; S.watch = S.watch.filter(w => w !== s); S.mine = S.mine.filter(w => w !== s); S.sel = vis()[0] || S.watch[0]; save(); sortList(); detail(true); toast(s + ' entfernt. Über das Feld oben kannst du sie wieder hinzufügen.'); });
 function bell() { $('alarm').setAttribute('aria-pressed', S.alarm); $('alarm').textContent = S.alarm ? 'Alarm an' : 'Alarm aus'; }
-$('alarm').addEventListener('click', async () => { S.alarm = !S.alarm; save(); bell(); lock(); if (S.alarm) { beep(); let p = 'x'; try { p = await Notification.requestPermission(); } catch {} toast(p === 'granted' ? 'Alarm an: Ton und Mitteilung, solange die Seite offen ist.' : IOS && !APP ? 'Alarm an: Ton und Hinweis, solange diese Seite sichtbar ist. Für Mitteilungen lege sie zuerst auf den Home-Bildschirm.' : 'Alarm an: Ton und Hinweis auf dieser Seite. Mitteilungen erlaubt dein Browser hier nicht.'); } });
+$('alarm').addEventListener('click', async () => { S.alarm = !S.alarm; save(); bell(); lock(); if (S.alarm) { beep(); let p = 'x'; try { p = await Notification.requestPermission(); } catch {} toast(p === 'granted' ? 'Alarm an: Ton und Mitteilung bei Signalen und Auffälligkeiten, solange die Seite offen ist.' : IOS && !APP ? 'Alarm an: Ton und Hinweis, solange diese Seite sichtbar ist. Für Mitteilungen lege sie zuerst auf den Home-Bildschirm.' : 'Alarm an: Ton und Hinweis auf dieser Seite. Mitteilungen erlaubt dein Browser hier nicht.'); } });
 $('acct').addEventListener('change', e => { S.acct = Math.max(100, +e.target.value.replace(/[^\d]/g, '') || 10000); e.target.value = nf(S.acct, 0); save(); detail(); runBt(); }); $('risk').addEventListener('change', e => { S.risk = +e.target.value; save(); detail(); });
 act('key', 'kfb', async () => { S.key = $('key').value.trim(); save(); toast(S.key ? 'Schlüssel gespeichert.' : 'Schlüssel gelöscht.'); if (avail) for (const s of S.watch) if (!avail.has(cn(s)) && exOf(s) === 'US') { await load(s); if (S.key && st[s].src !== 'td') { say(`${s}: ${st[s].err || 'Mit diesem Schlüssel kommen keine Kurse'}.`); st[s].err = ''; } } sortList(); detail(); });
 act('q', 'askb', () => { const q = judge(S.sel), f = $('q').value.trim() || $('q').placeholder; const t = `${f}\n\nAktie: ${S.sel}${nm(S.sel) ? ' (' + nm(S.sel) + ')' : ''}, Richtung ${S.side > 0 ? 'Long' : 'Short'}, Stand ${new Date().toLocaleString('de-DE')}\n` + (q ? `Kurs ${nf(st[S.sel].px ?? q.price)} $, EMA 9 ${nf(q.f.e9)}, EMA 21 ${nf(q.f.e21)}, EMA 50 ${nf(q.f.e50)}, Tagesspanne ${nf(q.f.adr, 1)} %\n` + explain(S.sel, q).map(([a, b, d, z]) => `- ${b}: ${(a ?? z) ? 'ja' : 'nein'} (${d})`).join('\n') : '') + `\n\nPrüfe das anhand dieser Rücksetzer-Regel (Rücksetzer an EMA 9 oder 21, Rückeroberung, 15-Minuten-Hoch, Stop am Tagestief).${S.prof === 'ay' ? ' Der Stop darf bis zu einer Tagesspanne entfernt sein, höchstens 8 %. Verkauft wird beim ersten Tagesschluss unter dem tiefsten Kurs der letzten 50 Handelstage.' : ''} Antworte kurz auf Deutsch und nenne auch Gegenargumente. Keine Anlageberatung.`; window.open('https://claude.ai/new?q=' + encodeURIComponent(t), '_blank', 'noopener'); });
@@ -383,6 +385,122 @@ function depotUi() {
 }
 seg('up', () => UP, v => { UP = v; depotUi(); });
 { let sicher = 0; $('ux').addEventListener('click', () => { if (Date.now() - sicher > 6000) { sicher = Date.now(); $('ux').textContent = 'Wirklich alles löschen?'; setTimeout(() => { $('ux').textContent = 'Depot neu starten'; sicher = 0; }, 6000); return; } sicher = 0; $('ux').textContent = 'Depot neu starten'; DP = depotNeu(); for (const s in depotStand) delete depotStand[s]; depotDabei(); depotSave(); depotUi(); toast(`Das Übungsdepot startet neu mit ${nf(DP.acct, 0)} $.`); }); }
+
+// ---------- Auffälligkeiten: alle 10 Sekunden geprüft, unabhängig von den Kaufregeln ----------
+// Vergleichswerte und ältere Auffälligkeiten kommen aus puls.json (alle rund 15 Minuten neu), die Bewegung selbst aus den Livekursen.
+const PSK = 'ay-puls-1', PL = Puls.LIM, PH = {}, ZA = {}, T0 = Date.now(); let PU = null, PE = [], QB = null, eigenLauf = false, pulsZeit = 0;
+try { const j = JSON.parse(localStorage.getItem(PSK)); if (j?.v === 1 && Array.isArray(j.e)) PE = j.e.filter(e => e && e.s && e.t); } catch {}
+function pulsSave() { PE = PE.filter(e => Date.now() / 1e3 - e.t < 40 * 86400).slice(-300); try { localStorage.setItem(PSK, JSON.stringify({ v: 1, e: PE })); } catch {} }
+async function getPuls() { try { const r = await fetch('puls.json?' + FILE.t, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) { const neu = !!PU; PU = j; dirty = true; pulsAbruf(neu); } } } catch {} }
+const SEH = new Set(); function pulsAbruf(melden) { // neue Auffälligkeiten aus dem Kursabruf melden, für Aktien ohne Livekurs der einzige Weg
+  const T = [], sicht = new Set(vis()); for (const s of S.watch) for (const e of PU.s[s]?.e || []) { const k = s + e[0]; if (SEH.has(k)) continue; SEH.add(k); if (melden && armed && sicht.has(s) && Date.now() / 1e3 - e[0] < 6300 && !PE.some(p => p.s === s && p.a === 's' && p.t >= e[0] && p.t <= e[0] + 1800)) T.push([`${s} ${pfeil(e[3])}`, `${s} auffällig: ${sg(e[1])} % zwischen ${uhr(e[0])} und ${uhr(e[0] + 900)} Uhr, Umsatz ${mal(e[4])} üblich.`]); }
+  pulsMeld(T);
+}
+const pprof = s => PU?.s[s] || st[s]?.pp || null, fhFrisch = x => !!x?.fh && Date.now() - x.fh.t < 120000;
+const pxLebt = s => { const x = st[s]; return !!x?.px && (fhFrisch(x) || (x.src === 'live' && Date.now() - lastTick < 30000)); };
+const ixName = s => IXN[pprof(s)?.ix || (exOf(s) === 'DE' ? 'MDAX' : 'QQQ')];
+function letzterTag(ex) { const n = Engine.ny(Date.now() / 1e3, ex), e = Engine.dayEnd(n.d, ex), zu = e > 0 && n.m >= e; let d = n.d, w = n.d; const um = (d, k) => { const v = new Date(d + 'T12:00Z'); v.setUTCDate(v.getUTCDate() + k); return v.toISOString().slice(0, 10); };
+  if (!zu) do d = um(d, -1); while (!Engine.dayEnd(d, ex)); if (zu || !e) do w = um(w, 1); while (!Engine.dayEnd(w, ex)); return { letzter: d, naechster: w, nach: zu }; } // letzter abgeschlossener und nächster (oder laufender) Handelstag
+function preisUm(s, t) { // Kurs zu einem früheren Zeitpunkt: gemerkter Livekurs, sonst aus der Viertelstunden-Kerze geschätzt
+  let b = null; for (const p of PH[s] || []) if (Math.abs(p[0] - t) <= 40 && (!b || Math.abs(p[0] - t) < Math.abs(b[0] - t))) b = p; if (b) return b[1];
+  const now = Date.now() / 1e3, k = st[s].m.get(Math.floor(t / 900) * 900); if (!k) return null; const lang = Math.min(900, now - k[0]); return k[1] + (k[4] - k[1]) * Math.min(1, (t - k[0]) / lang);
+}
+function pulsUmsatz(s, k, auf) { // Umsatz einer Viertelstunde im Verhältnis zum üblichen; null, solange sie nicht fertig oder nicht bekannt ist
+  const p = pprof(s), x = st[s]; if (!p || k < 0) return null; const t = auf + k * 900, d = Engine.ny(t, exOf(s)).d, v = x?.vol?.get(t), ok = x?.volAt >= t + 900, q = v && p.mv[k] ? v / p.mv[k] : null; if (q && (ok || q >= PL.v)) return q; return p.qd === d ? p.q[k] ?? null : null;
+}
+function pulsJetzt(s) { // was die Aktie gerade macht: live | außerbörslich | letzte fertige Kerze
+  const x = st[s], p = pprof(s), ex = exOf(s), now = Date.now() / 1e3; if (!x) return null; const n = Engine.ny(now, ex), z = sess(Date.now(), ex);
+  if (ex === 'US' && pxLebt(s) && pxLebt('QQQ')) {
+    const I = st.QQQ;
+    if (z.open) { const m = n.m - Engine.EX[ex].open + now % 60 / 60, auf = Math.round((now - m * 60) / 900) * 900, frueh = m < 15, a = frueh ? x.m.get(auf)?.[1] : preisUm(s, now - 900), i = frueh ? I.m.get(auf)?.[1] : preisUm('QQQ', now - 900), sd = p && Puls.ueblich(p.sd, m);
+      if (a && i && sd) { const k = Math.floor(m / 15); return { art: 'live', d: n.d, r: 100 * (x.px / a - 1), ri: 100 * (I.px / i - 1), z: (Math.log(x.px / a) - Math.log(I.px / i)) / sd, min: frueh ? Math.max(1, Math.floor(m)) : 15, v: pulsUmsatz(s, k - 1, auf), sp: p.sp[k], kurz: k > p.sd.length - 5 }; } }
+    else { const T = letzterTag(ex), c = calc(s), q = calc('QQQ'), a = c?.F.at(-1), i = q?.F.at(-1); if (a?.d === T.letzter && i?.d === T.letzter) { c.tsd ??= Puls.tagsd(c.daily, new Map(q.daily.map(b => [b[0], b[4]]))) || .03; const rel = Math.log(x.px / a.c) - Math.log(I.px / i.c), ab = Math.max(PL.vorMin / 100, PL.vorSd * c.tsd); return { art: 'vor', d: T.naechster, nach: T.nach, r: 100 * (x.px / a.c - 1), ri: 100 * (I.px / i.c - 1), z: PL.live * rel / ab, ab: 100 * ab }; } }
+  }
+  if (p?.l) { const [t, r, rel, zz, v] = p.l, auf = Engine.ny(t, ex).m - Engine.EX[ex].open; return { art: 'kerze', t, r, ri: r - rel, z: zz, v, sp: z.open ? p.sp[auf / 15 + 1] : null, kurz: auf / 15 + 1 > p.sd.length - 5 }; }
+  return null;
+}
+const pfeil = z => z > 0 ? '▲' : '▼', mal = x => nf(x, x < 10 ? 1 : 0) + '-fach';
+function pulsMeld(L) { if (!L.length) return; const t = L.length < 3 ? L.map(x => x[1]).join(' ') : `${L.length} Aktien auffällig: ${L.map(x => x[0]).join(', ')}.`; toast(t); if (S.alarm) { beep(); notify(t); } }
+function pulsLauf() {
+  const now = Date.now() / 1e3, sicht = new Set(vis()), T = []; let neu = 0; pulsZeit = Date.now();
+  for (const s of new Set(['QQQ', ...S.watch])) { const x = st[s]; if (x?.fh && !fhFrisch(x) && x.src === 'file' && x.px != null) { x.px = null; dirty = true; } if (pxLebt(s)) { const h = PH[s] ??= []; h.push([now, x.px]); while (h[0][0] < now - 1000) h.shift(); } else delete PH[s]; }
+  if (armed && !filling && !booting) for (const s of S.watch) {
+    const q = pulsJetzt(s); if (!q || q.art === 'kerze' || Math.abs(q.z) < PL.live) { ZA[s] = 0; continue; } ZA[s] = (ZA[s] || 0) + 1; if (ZA[s] < 2) continue; // erst wenn zwei Prüfungen nacheinander dasselbe zeigen
+    const g = Math.sign(q.z), a = q.art === 'live' ? 's' : 'v', stufe = a === 'v' && Math.abs(q.z) >= 2 * PL.live ? 2 : 1;
+    if (PE.some(e => e.s === s && e.a === a && (a === 's' ? now - e.t < (Math.sign(e.z) === g ? PL.ruhe : 900) : e.d === q.d && Math.sign(e.z) === g && e.st >= stufe))) continue;
+    PE.push({ s, t: Math.round(now), a, d: q.d, r: +q.r.toFixed(2), rel: +(q.r - q.ri).toFixed(2), z: +q.z.toFixed(2), p: st[s].px, st: stufe, ix: ixName(s) }); neu = 1;
+    if (sicht.has(s)) T.push([`${s} ${pfeil(g)}`, a === 's' ? `${s} auffällig: ${sg(q.r)} % in ${q.min} Min., ${ixName(s)} ${sg(q.ri)} %. Umsatz wird noch geprüft.` : `${s} auffällig ${q.nach ? 'nach Börsenschluss' : 'vor Börsenöffnung'}: ${sg(q.r)} % seit dem letzten Schluss.`]);
+  }
+  for (const e of PE) {
+    if (e.a === 's' && e.v == null && now - e.t < 5 * 86400) { const m = Engine.ny(e.t, exOf(e.s)).m - Engine.EX[exOf(e.s)].open, k = Math.floor(m / 15), auf = Math.floor(e.t / 900) * 900 - k * 900, a = pulsUmsatz(e.s, k, auf), b = pulsUmsatz(e.s, k - 1, auf); // die Bewegung kann in der Kerze davor begonnen haben
+      if (a != null || b >= PL.v) { e.v = +Math.max(a ?? 0, b ?? 0).toFixed(2); neu = 1; if (e.v >= PL.v && now - e.t < 3600 && armed && sicht.has(e.s)) T.push([e.s + ' ' + pfeil(e.z), `${e.s}: Umsatz bestätigt, ${mal(e.v)} üblich.`]); } }
+    if (e.h1 === undefined || e.h3 === undefined) { const v = e.h1, w = e.h3; pulsDanach(e, now); if (e.h1 !== v || e.h3 !== w) neu = 1; }
+  }
+  if (neu) pulsSave(); pulsMeld(T); pulsUi(); pulsListe(); rows();
+}
+function pulsDanach(e, now) { // wie es nach 1 und 3 Stunden stand; außerbörsliche ab Eröffnung, höchstens bis Börsenschluss
+  const ex = exOf(e.s), x = st[e.s], b = calc(e.s)?.days.get(e.d), o = Engine.EX[ex].open, alt = now - e.t > 12 * 86400; if (!b?.length || Engine.ny(b[0][0], ex).m !== o) { if (alt) { e.h1 ??= null; e.h3 ??= null; } return; }
+  const auf = b[0][0], ende = auf + (Engine.dayEnd(e.d, ex) - o) * 60, von = e.a === 'v' ? auf : e.t, p0 = e.a === 'v' ? b[0][1] : e.p, bis = x.src === 'file' ? x.at : now;
+  for (const h of [1, 3]) { const k = 'h' + h; if (e[k] !== undefined) continue; const t = Math.min(von + h * 3600, ende); if (t - von < 1800) { e[k] = null; continue; } const c = b.find(c => c[0] < t && t <= c[0] + 900); if (c && bis >= c[0] + 900) e[k] = +(100 * ((c[1] + (c[4] - c[1]) * (t - c[0]) / 900) / p0 - 1)).toFixed(2); else if (alt) e[k] = null; }
+}
+function pulsAlle() { // eigene Live-Hinweise und die aus dem Kursabruf, jede Auffälligkeit nur einmal
+  const da = new Set(S.watch), out = PE.filter(e => da.has(e.s)).map(e => ({ ...e }));
+  for (const s of da) for (const [t, r, rel, z, v, h1, h3, zu] of PU?.s[s]?.e || []) { const l = out.find(e => e.s === s && e.a === 's' && e.t >= t && e.t <= t + 1800 && Math.sign(e.z) === Math.sign(z)); if (l) { l.v = Math.max(l.v || 0, v); continue; }
+    const vorbei = Date.now() / 1e3 - t > 12 * 3600; out.push({ s, t, a: 'k', r, rel, z, v, h1: h1 ?? (zu || vorbei ? null : undefined), h3: h3 ?? (zu || vorbei ? null : undefined), ix: ixName(s) }); }
+  return out.sort((a, b) => b.t - a.t);
+}
+const pulsAktiv = s => { const now = Date.now() / 1e3; let b = null; for (const e of PE) if (e.s === s && (e.a === 's' ? now - e.t < 3600 : now < e.t + 4 * 86400 && e.d === letzterTag(exOf(s)).naechster && !sess(Date.now(), exOf(s)).open)) b = e; for (const e of PU?.s[s]?.e || []) if (now - e[0] < 6300 && (!b || e[0] > b.t)) b = { s, t: e[0], a: 'k', z: e[3] }; return b; };
+const uhr = t => new Date(t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+function pulsUi() { // Kasten „Gerade jetzt“ in der Detailansicht
+  const s = S.sel, q = pulsJetzt(s), el = $('pu'); el.hidden = !q; if (!q) return; const auf = Math.abs(q.z) >= (q.art === 'kerze' ? PL.z : PL.live) && (q.art !== 'kerze' || q.v >= PL.v), z = q.art === 'kerze' ? q.z * PL.live / PL.z : q.z, g = q.z > 0, I = ixName(s), mehr = q.r > 0 === g, setz = (i, t) => { if ($(i).textContent !== t) $(i).textContent = t; };
+  const w = Math.abs(q.z) < 1 ? ['Bewegt sich gerade etwa wie üblich', 'Bewegte sich zuletzt etwa wie üblich', 'Außerbörslich kaum Unterschied zum Index'] : mehr ? [`${g ? 'Steigt' : 'Fällt'} gerade stärker als der Index`, `${g ? 'Stieg' : 'Fiel'} zuletzt stärker als der Index`, `Außerbörslich ${g ? 'stärker' : 'schwächer'} als der Index`] : [`Hält sich gerade ${g ? 'besser' : 'schlechter'} als der Index`, `Hielt sich zuletzt ${g ? 'besser' : 'schlechter'} als der Index`, `Außerbörslich ${g ? 'stärker' : 'schwächer'} als der Index`];
+  setz('pb', (auf ? 'Auffällig: ' : '') + w[{ live: 0, kerze: 1, vor: 2 }[q.art]].replace(/^./, c => auf ? c.toLowerCase() : c));
+  setz('pz', q.art === 'kerze' ? `${dt(Engine.ny(q.t, exOf(s)).d)}, ${uhr(q.t)} bis ${uhr(q.t + 900)} Uhr` : `Geprüft um ${new Date(pulsZeit || Date.now()).toLocaleTimeString('de-DE')} Uhr`);
+  const p = Math.min(1, Math.abs(z) / 6) * 50, i = $('pm').firstElementChild; i.style.width = p + '%'; i.style.left = (g ? 50 : 50 - p) + '%'; i.className = g ? 'g' : ''; el.classList.toggle('auf', auf);
+  $('pm').setAttribute('aria-label', `${nf(Math.abs(q.z), 1)}-faches der Schwelle für übliche Bewegung, ${g ? 'stärker' : 'schwächer'} als der Index`);
+  const px = pxOf(s), n = Math.abs(q.z), T = [q.art === 'vor' ? `Seit dem letzten Schluss ${sg(q.r)} %, ${I} ${sg(q.ri)} %. Auffällig wird es ab ${nf(q.ab, 1)} % Unterschied.` : `${q.art === 'live' ? `In ${q.min} ${q.min === 1 ? 'Minute' : 'Minuten'}` : 'In dieser Viertelstunde'} ${sg(q.r, 2)} %, ${I} ${sg(q.ri, 2)} %. ${n < .3 ? 'Der Unterschied ist sehr klein.' : `Der Unterschied ist ${nf(n, 1)}-mal so groß wie um diese Uhrzeit üblich.`}`];
+  if (q.art !== 'vor') T.push(q.v == null ? 'Umsatz: noch keine Zahl.' : `Umsatz ${q.art === 'live' ? 'der letzten fertigen Viertelstunde' : ''}: ${mal(q.v)} üblich.`.replace(' :', ':'));
+  if (q.sp && px) T.push(`Übliche Spanne ${q.kurz ? 'bis Börsenschluss' : 'der nächsten Stunde'}: ${nf(100 * q.sp, 1)} %, etwa ${usd(q.sp * px, s)}.${pulsAktiv(s) ? ' Nach einer Auffälligkeit war sie im Test etwa doppelt so groß.' : ''}`);
+  setz('pt', T.join(' ').replace(/ %/g, '\u00a0%'));
+}
+let pulsMehr = false;
+function pulsListe() {
+  const L = pulsAlle(), heute = L.filter(e => new Date(e.t * 1e3).toDateString() === new Date().toDateString()).length, ab = L.length ? L[L.length - 1].t : 0;
+  $('ph').textContent = !L.length ? 'Noch keine Auffälligkeit' : heute ? `Heute ${heute} ${heute === 1 ? 'Auffälligkeit' : 'Auffälligkeiten'}` : 'Heute noch keine Auffälligkeit';
+  const Q = k => { const a = L.filter(e => typeof e[k] === 'number' && e[k] !== 0), n = a.length, w = a.filter(e => Math.sign(e[k]) === Math.sign(e.z)).length; return { n, w, p: n ? w / n : null }; }, A = Q('h1'), B = Q('h3'), pz = q => q.n ? nf(100 * q.p, 0) + ' %' : '–', zu = q => q.n ? `lief weiter, ${q.w} von ${q.n}` : 'noch nichts auszuwerten';
+  setze('pk', [['Hinweise', L.length, ab ? 'seit ' + new Date(ab * 1e3).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : 'für deine Liste'], ['Umsatz bestätigt', L.filter(e => e.v >= PL.v).length, `mindestens ${PL.v}-fach üblich`], ['Nach 1 Stunde', pz(A), zu(A)], ['Nach 3 Stunden', pz(B), zu(B)]].map(a => `<div><span>${a[0]}</span><b>${a[1]}</b><span>${a[2]}</span></div>`).join(''));
+  const G = B.n >= A.n ? B : A, weit = G.n >= 30 && Math.abs(G.p - .5) > Math.sqrt(1 / G.n);
+  $('pv').textContent = !G.n ? 'Sobald Hinweise eine und drei Stunden alt sind, steht hier, wie oft der Kurs in dieselbe Richtung weiterlief. 50 % wären Zufall.' : G.n < 30 ? '50 % wären Zufall. Für ein Urteil sind es noch zu wenige Hinweise.' : weit ? `50 % wären Zufall. Der Kurs lief hier auffallend ${G.p > .5 ? 'oft' : 'selten'} weiter. Ein Beweis ist das bei ${G.n} Fällen noch nicht.` : `50 % wären Zufall, und so ähnlich sieht es hier aus: Die Richtung lässt sich daraus nicht vorhersagen.`;
+  const D = x => x === undefined ? 'läuft noch' : x === null ? 'ohne Wertung' : sg(x) + ' %', Z = e => { const d = new Date(e.t * 1e3).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }); return e.a === 'k' ? `${d}, ${uhr(e.t)} bis ${uhr(e.t + 900)} Uhr` : `${d}, ${uhr(e.t)} Uhr${e.a === 'v' ? ', außerbörslich' : ''}`; };
+  const art = e => `<article><div><button type="button" data-s="${esc(e.s)}"><b>${esc(e.s)}</b> <span class="mut">${esc(nm(e.s) || '')}</span></button></div><div class="ur"><b class="${e.z > 0 ? 'g' : 'r'}">${pfeil(e.z)} ${sg(e.r)} %</b></div><p>${Z(e)}. Gegen ${esc(e.ix || 'Index')} ${sg(e.rel)} %. ${e.a === 'v' ? 'Gemessen seit dem letzten Schluss.' : e.v == null ? 'Umsatz noch nicht bekannt.' : `Umsatz ${mal(e.v)} üblich${e.v < PL.v ? ', nicht bestätigt' : ''}.`}</p><p class="mut">${e.h1 === null && e.h3 === null ? 'Zu spät am Tag für eine Auswertung.' : `Danach${e.a === 'v' ? ' ab Eröffnung' : ''}: 1 Std. ${D(e.h1)}, 3 Std. ${D(e.h3)}`}</p></article>`;
+  setze('pl', L.length ? L.slice(0, pulsMehr ? 60 : 6).map(art).join('').replace(/ %/g, '\u00a0%') : '<p class="mut">Hier erscheinen Auffälligkeiten der Aktien in deiner Liste.</p>'); $('px').hidden = L.length <= 6; $('px').textContent = pulsMehr ? 'Weniger zeigen' : `Alle ${Math.min(60, L.length)} zeigen`;
+}
+async function pulsEigen() { // Werte ohne Zahlen aus dem Kursabruf: Vergleichswerte einmalig aus Hyperliquid-Kerzen, dann ohne Umsatz
+  if (eigenLauf || nachLauf || !avail || booting || filling || (WEB && !PU && Date.now() - T0 < 90000)) return; const s = S.watch.find(s => avail.has(cn(s)) && !HLI[s] && !pprof(s) && st[s]?.src === 'live' && !st[s].ppv); if (!s) return; eigenLauf = true; st[s].ppv = 1;
+  try { const ab = Date.now() - 33 * DAY; QB ??= await candles('QQQ', '15m', ab); const p = Puls.profil(await candles(s, '15m', ab), QB, 'US', letzterTag('US').naechster); if (p) st[s].pp = { ...p, ix: 'QQQ', x: 'US', q: [], qd: null, l: null, e: [] }; } catch { st[s].ppv = 0; } await sleep(6000); eigenLauf = false;
+}
+$('pl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.sel = b.dataset.s; save(); rows(); head(); $('cu').textContent = cur(S.sel); detail(true); $('det').scrollIntoView(); });
+$('px').addEventListener('click', () => { pulsMehr = !pulsMehr; pulsListe(); });
+setInterval(() => { if (!document.hidden || S.alarm) pulsLauf(); }, 10000); setInterval(pulsEigen, 5000);
+
+// ---------- Live-Kurse für US-Aktien ohne Hyperliquid: Finnhub, eigener Schlüssel ----------
+let fw = null, fwN = 0, fwAn = new Set(); const fhWer = () => S.watch.filter(s => exOf(s) === 'US' && avail && !avail.has(cn(s))).slice(0, 50), fhSag = t => { $('fs').textContent = t; };
+function fhSub() { if (fw?.readyState !== 1) return; const w = new Set(fhWer()); for (const s of fwAn) if (!w.has(s)) { fw.send(JSON.stringify({ type: 'unsubscribe', symbol: s })); fwAn.delete(s); } for (const s of w) if (!fwAn.has(s)) { fw.send(JSON.stringify({ type: 'subscribe', symbol: s })); fwAn.add(s); } }
+function fhZu() { if (fw) { fw.onclose = null; try { fw.close(); } catch {} } fw = null; fwAn = new Set(); }
+function fhAuf() {
+  fhZu(); if (!S.fkey) return; if (!avail) return void setTimeout(() => { if (!fw) fhAuf(); }, 3000); if (!fhWer().length) return; let w; try { w = fw = new WebSocket('wss://ws.finnhub.io?token=' + encodeURIComponent(S.fkey)); } catch { return; }
+  w.onopen = () => { fwN = 0; fhSub(); fhSag(`Verbunden für ${fhWer().join(', ')}. Kurse erscheinen, sobald gehandelt wird.`); };
+  w.onmessage = e => { let j; try { j = JSON.parse(e.data); } catch { return; } if (j.type === 'error') return fhSag('Finnhub meldet: ' + String(j.msg || 'Fehler').slice(0, 120)); if (j.type !== 'trade') return; const da = new Set;
+    for (const t of j.data || []) { const x = st[t.s]; if (!x || !(t.p > 0) || x.src === 'live') continue; const h = x.fl ??= []; h.push(t.p); if (h.length > 5) h.shift(); da.add(t.s); }
+    for (const s of da) { const x = st[s]; x.fh = { p: Puls.med(x.fl), t: Date.now() }; x.px = x.fh.p; dirty = true; } }; // Mittelwert der letzten fünf Abschlüsse, damit ein einzelner Ausreißer nichts auslöst
+  w.onclose = () => { if (fw !== w) return; fw = null; fwAn = new Set(); setTimeout(() => { if (!fw && S.fkey) fhAuf(); }, Math.min(60000, 3000 * 2 ** fwN++)); };
+}
+$('fkey').value = S.fkey || ''; act('fkey', 'ffb', async () => {
+  const k = $('fkey').value.trim(); if (!k) { S.fkey = ''; save(); fhZu(); return fhSag('Schlüssel gelöscht.'); } fhSag('Prüfe den Schlüssel …');
+  try { const r = await fetch('https://finnhub.io/api/v1/quote?symbol=IONQ&token=' + encodeURIComponent(k)); if (r.status === 401 || r.status === 403) return fhSag('Dieser Schlüssel ist ungültig. Kopiere ihn noch einmal aus deinem Finnhub-Konto.'); if (!r.ok) throw 0; } catch { return fhSag('Finnhub ist gerade nicht erreichbar. Versuche es später noch einmal.'); }
+  S.fkey = k; save(); fhSag(fhWer().length ? 'Schlüssel gespeichert, verbinde …' : 'Schlüssel gespeichert. Zurzeit steht keine Aktie in deiner Liste, die ihn braucht.'); fwN = 0; fhAuf();
+});
+if (S.fkey) { fhSag('Schlüssel gespeichert.'); fhAuf(); } setInterval(() => { if (S.fkey && !fw && avail && fhWer().length && !document.hidden && fwN === 0) fhAuf(); fhSub(); }, 15000);
 
 // ---------- Rücktest ----------
 const SELL = { std: { part: 15, partR: 3 }, h1: { part: 50, partR: 1 }, r1: { part: 100, partR: 1 }, r2: { part: 100, partR: 2 }, p3: { part: 100, pct: 3 }, d3: { part: 0, days: 3 }, d1: { part: 0, days: 1 }, t3: { part: 100, partR: 2, days: 3, trail: 0 }, ema: { part: 0 } }, PRE = ay => ay ? { sell: 'ema', trail: 50, w: 1 } : { sell: 'std', trail: 9, w: .5 };
@@ -482,7 +600,7 @@ $('sl').innerHTML = [
   a(FC, 'Veranstalter: Stand nach zehn Monaten 2026'), a(CTE, 'Complete Trader’s Edge: Monatsstände 2025 und 2026'), a(TP, 'TradePiko: Regeln und Werdegang'),
   a(GH, 'Unabhängiger Rücktest 2016 bis August 2026') + ': 12,1 % im Jahr gegen 19,9 % beim Nasdaq-Fonds QQQ, gleiche Rendite je Schwankung. Der Einstieg am Vormittag verlor nach Kosten Geld. Angaben des Autors, nicht nachgerechnet.',
   a(ST, 'Türkischer Strategietest, Dezember 2026') + ': +0,07 R pro Trade in den USA. Ohne die fünf besten Trades im Minus. Angaben des Autors.',
-  'Kurse für Rücktest und Startansicht: Yahoo Finance, Stand ' + asofDE + '. Livekurse: ' + a('https://hyperliquid.xyz', 'Hyperliquid') + ', auf Wunsch Twelve Data. Live-Chart deutscher Aktien: ' + a('https://de.tradingview.com/', 'TradingView') + ' mit Kursen von gettex.'
+  'Kurse für Rücktest und Startansicht: Yahoo Finance, Stand ' + asofDE + '. Livekurse: ' + a('https://hyperliquid.xyz', 'Hyperliquid') + ', auf Wunsch Twelve Data und Finnhub. Vergleichswerte für Auffälligkeiten: Yahoo Finance. Live-Chart deutscher Aktien: ' + a('https://de.tradingview.com/', 'TradingView') + ' mit Kursen von gettex.'
 ].map(x => `<li>${x}</li>`).join('');
 head(); runBt(); runMc(); start();
 }
