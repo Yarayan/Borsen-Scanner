@@ -120,14 +120,15 @@ async function markt(Engine, Puls, puls, roh15, eigen) {
 }
 // ---------- Gründe für Kursbewegungen (gruende.json), siehe nachrichten.mjs ----------
 async function warum(puls, roh15) {
+  if (alt) try { const a = await fetch(alt.replace(/kurse\.json$/, 'erklaerung.json'), { signal: AbortSignal.timeout(10000) }); if (a.ok) { const t = await a.text(); if (JSON.parse(t).v === 1) fs.writeFileSync(ziel.replace(/kurse\.json$/, 'erklaerung.json'), t); } } catch {} // Erklärungen des letzten Laufs behalten, neue schreibt ki/erklaeren.mjs
   const zielG = ziel.replace(/kurse\.json$/, 'gruende.json'); let war = null; if (alt) try { const a = await fetch(alt.replace(/kurse\.json$/, 'gruende.json'), { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); if (j.v === 1 && j.s) war = j; } } catch {}
   try {
     const m = fuerGruende?.m || {}, I = fuerGruende?.ix || {}, stark = x => !x ? null : Math.max(Math.abs(x[4]) / 2, Math.abs(x[4]) >= 1.5 && x[5] >= 3 ? 1 : 0), L = [], da = new Set();
-    const lauf = (s, p) => { const b = roh15.get(s)?.b; if (!b?.length || !p.tg?.[1] || !I[p.x]) return null; const d = ort(b.at(-1)[0], p.x).d, v = b.filter(x => ort(x[0], p.x).d < d).at(-1); return v ? Math.abs(100 * (Math.log(b.at(-1)[4] / v[4]) - Math.log(1 + I[p.x].r / 100)) / p.tg[1]) / 2 : null; }; // Tagesbewegung im Verhältnis zur Schwelle für Anomalien
+    const lauf = (s, p) => { const b = roh15.get(s)?.b; if (!b?.length || !p.tg?.[1] || !I[p.x]) return null; const d = ort(b.at(-1)[0], p.x).d, v = b.filter(x => ort(x[0], p.x).d < d).at(-1); return v ? { z: Math.abs(100 * (Math.log(b.at(-1)[4] / v[4]) - Math.log(1 + I[p.x].r / 100)) / p.tg[1]) / 2, r: 100 * (b.at(-1)[4] / v[4] - 1), tag: d } : null; }, ausM = x => x ? { z: stark(x), r: x[3], tag: ort(x[6], x[1]).d } : null; // Tagesbewegung im Verhältnis zur Schwelle für Anomalien
     const rein = x => { if (!da.has(x.y)) { da.add(x.y); L.push(x); } };
-    for (const a of liste) rein({ s: a.s, y: a.yahoo, name: a.name || a.s, eigen: true, z: stark(m[a.yahoo]) ?? (puls.s[a.s] ? lauf(a.s, puls.s[a.s]) : null) });
-    for (const [s, p] of Object.entries(puls.s)) if (p.a !== 'F') rein({ s, y: s, name: p.n || m[s]?.[0] || s, z: stark(m[s]) ?? lauf(s, p) });
-    for (const [s, x] of Object.entries(m)) rein({ s, y: s, name: x[0], z: stark(x) });
+    for (const a of liste) rein({ s: a.s, y: a.yahoo, name: a.name || a.s, eigen: true, ...(ausM(m[a.yahoo]) || (puls.s[a.s] ? lauf(a.s, puls.s[a.s]) : null)) });
+    for (const [s, p] of Object.entries(puls.s)) if (p.a !== 'F') rein({ s, y: s, name: p.n || m[s]?.[0] || s, ...(ausM(m[s]) || lauf(s, p)) });
+    for (const [s, x] of Object.entries(m)) rein({ s, y: s, name: x[0], ...ausM(x) });
     const { z, ...G } = await gruende(L, war); fs.writeFileSync(zielG, JSON.stringify(G)); console.log(`gruende.json: ${z.gefragt} von ${L.length} Aktien gefragt, ${z.mit} mit Meldungen, ${G.b.length} Branchen, ${z.fehler} Fehler, ${Math.round(fs.statSync(zielG).size / 1024)} KB, ${z.sek} s`);
   } catch (e) { console.log('::warning::Gründe: ' + e.message); if (war) fs.writeFileSync(zielG, JSON.stringify(war)); }
 }

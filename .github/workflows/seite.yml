@@ -59,3 +59,71 @@ jobs:
           path: site
       - id: d
         uses: actions/deploy-pages@v5
+  erklaeren: # Ausführliche Gründe auf Deutsch. Läuft erst nach dem Veröffentlichen der Kurse und nur bei neuen Meldungen; fällt der Teil aus, bleibt die Seite trotzdem aktuell
+    needs: seite
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      fertig: ${{ steps.ablage.outputs.fertig }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+      - name: Gibt es Neues zu erklären?
+        id: plan
+        run: mkdir daten && tar -xf artifact.tar -C daten && node ki/erklaeren.mjs plan daten arbeit.json
+      - if: steps.plan.outputs.neu == 'ja'
+        uses: actions/cache@v6
+        with:
+          path: modell
+          key: modell-${{ hashFiles('ki/modell.json') }}
+      - if: steps.plan.outputs.neu == 'ja'
+        name: Sprachmodell bereitstellen
+        run: ki/lade.sh "$PWD/modell/modell.gguf" && cd ki && npm ci --omit=optional --ignore-scripts --no-audit --no-fund
+      - if: steps.plan.outputs.neu == 'ja'
+        name: Gründe schreiben
+        env:
+          SEKUNDEN: 280
+        run: node ki/erklaeren.mjs schreibe arbeit.json modell/modell.gguf erklaerung.json
+      - if: steps.plan.outputs.neu == 'ja'
+        uses: actions/upload-artifact@v7
+        with:
+          name: erklaerung
+          path: erklaerung.json
+          retention-days: 1
+      - id: ablage
+        if: steps.plan.outputs.neu == 'ja'
+        run: echo "fertig=ja" >> "$GITHUB_OUTPUT"
+  nachtrag: # dieselbe Seite noch einmal, ergänzt um die neuen Erklärungen
+    needs: erklaeren
+    if: needs.erklaeren.outputs.fertig == 'ja'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+      - uses: actions/download-artifact@v8
+        with:
+          name: erklaerung
+          path: neu
+      - run: mkdir site && tar -xf artifact.tar -C site && cp neu/erklaerung.json site/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          name: seite-mit-erklaerungen
+          path: site
+      - id: d
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: seite-mit-erklaerungen

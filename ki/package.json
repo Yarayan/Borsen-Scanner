@@ -1,0 +1,10 @@
+{
+  "name": "ay-erklaerungen",
+  "private": true,
+  "type": "module",
+  "description": "Schreibt die Gründe für Kursbewegungen mit einem offenen Sprachmodell auf dem GitHub-Rechner, ohne Schlüssel und ohne Kosten",
+  "dependencies": {
+    "@node-llama-cpp/linux-x64": "3.22.5",
+    "node-llama-cpp": "3.22.5"
+  }
+}

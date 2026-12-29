@@ -1,0 +1,6 @@
+Jetzt bist du Schlussredakteur. Vergleiche deinen Entwurf Satz für Satz mit den Meldungen oben und gib die verbesserte Fassung im selben JSON-Format aus.
+- Streiche, was nicht in den Meldungen steht, was sich wiederholt und was für Anleger unwichtig ist.
+- Ergänze wichtige Angaben aus den Meldungen, die im Entwurf fehlen: Beträge, Termine, Beteiligte, Gründe, Einwände.
+- Berichtige Grammatik und falsche Wörter. Prüfe besonders, wer etwas tut und wem es geschieht.
+- Jeder Satz muss für jemanden ohne Fachwissen verständlich sein.
+- Klingt ein Satz nicht wie natürliches Deutsch, formuliere ihn neu oder streiche ihn.
