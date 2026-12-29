@@ -77,13 +77,16 @@ svg text{font:13px "Red Hat Text",system-ui,sans-serif}
 .ask{display:flex;gap:8px;border-top:1px solid var(--line2);padding-top:16px}.ask input{flex:1}
 .note{font-size:14px;color:var(--mut2);margin-top:14px;max-width:95ch}
 #toast{position:fixed;right:16px;bottom:16px;max-width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;box-shadow:0 12px 40px rgba(0,0,0,.4);transform:translateY(40px);opacity:0;visibility:hidden;transition:transform .45s cubic-bezier(.2,1.2,.4,1),opacity .3s,visibility .45s;z-index:9}#toast.on{transform:none;opacity:1;visibility:visible}
+/* Zeiträume und Aktiendetails */
+.akn{border:0;background:none;padding:0 6px 0 0;min-height:44px;min-width:44px;margin:-10px 0;text-align:left}.akn b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.zr{display:flex;width:100%;max-width:520px}.zr button{flex:1 1 0;min-width:0;padding:0}.fk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 18px;margin:10px 0 0}.fk dt{font-size:13px;color:var(--mut2)}.fk dd{margin:0;font-weight:700}.fk small{font-size:13px;font-weight:400;color:var(--mut2)}#fkn{font-size:13px;margin:10px 0 0}
 /* Anomalien */
 .pu{display:grid;gap:8px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:14px 0}.pu[hidden]{display:none}.pt{display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:space-between;align-items:baseline}.pt b{font-size:18px}.pt span,.ps{font-size:13px;color:var(--mut2);font-variant-numeric:tabular-nums}.pu p{font-size:15px;color:#dfe6f8;max-width:none}
 .pm{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.12)}.pm i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:6px;background:var(--down);transition:width .8s cubic-bezier(.2,.8,.2,1),left .8s cubic-bezier(.2,.8,.2,1)}.pm i.g{background:var(--up)}.pm::before,.pm::after{content:"";position:absolute;z-index:1;top:-4px;bottom:-4px;width:2px;background:#fff;left:16.67%}.pm::after{left:83.33%}.ps{display:flex;justify-content:space-between}
 .mv{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 12px;align-items:center}.mv[hidden]{display:none}.mv>span{color:var(--mut2)}.mv>b{font-size:17px}.mv .pm{grid-column:1/-1;margin-bottom:6px}
 .wo{font-style:normal;font-size:13px;line-height:22px;border-radius:99px;padding:0 10px;border:1px solid currentColor;white-space:nowrap}.w0{opacity:.75}.w1{font-weight:700}.w2{background:#ffc93c;border-color:#ffc93c;color:#0b1433;font-weight:700}
 .mj{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;border:1px solid var(--line2);border-radius:12px;background:none;min-height:44px;padding:8px 14px;margin:0 0 14px}.mj[hidden]{display:none}.mj::after{content:"";flex:none;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-3px)}
-section:not(.nav) .pm{background:var(--line)}section:not(.nav) .pm i{background:var(--loss)}section:not(.nav) .pm i.g{background:var(--win)}section:not(.nav) :is(.pm::before,.pm::after){background:var(--ink)}:is(#ml,#mdl) article{align-content:start}:is(#ml,#mdl) .us{min-height:44px;background:none}:is(#ml,#mdl) .pm{grid-column:1/-1;margin:6px 0}.ay{border-bottom:3px solid #ffc93c}
+section:not(.nav) .pm{background:var(--line)}section:not(.nav) .pm i{background:var(--loss)}section:not(.nav) .pm i.g{background:var(--win)}section:not(.nav) :is(.pm::before,.pm::after){background:var(--ink)}:is(#ml,#mdl) article{align-content:start}:is(#ml,#mdl) article{cursor:pointer}:is(#ml,#mdl) .rg{margin-top:8px;grid-column:1}.rg .dots{display:inline-flex;vertical-align:middle;margin-right:4px}section:not(.nav) .rg .dots i{border-color:var(--ink)}section:not(.nav) .rg .dots i.y{background:var(--ink)}.mehr{grid-column:2;justify-self:end;align-self:end;font-weight:700;text-decoration:underline;text-underline-offset:4px}:is(#ml,#mdl) .pm{grid-column:1/-1;margin:6px 0}
 .pm.auf i{animation:pul2 1.6s infinite}@keyframes pul2{50%{opacity:.55}}
 .pz{display:inline-block;min-width:22px;text-align:center;border-radius:6px;padding:0 4px;margin-right:4px;font-size:13px;line-height:20px;font-weight:700;background:var(--down);color:#0b1433}.pz.g{background:var(--up)}.pz[hidden]{display:none}
 :is(#pl,#ml,#mdl) article button[data-s]{border:0;background:none;padding:0;min-height:32px;text-align:left}:is(#pl,#ml,#mdl) article button[data-s] b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}:is(#pl,#ml,#mdl) b.g{color:var(--win)}:is(#pl,#ml,#mdl) b.r{color:var(--loss)}
@@ -137,9 +140,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
     <div class="lw"><div class="lh"><b id="ln"></b><button type="button" id="rs" hidden>Zurücksetzen</button></div><div class="list" id="list" role="group" aria-label="Beobachtungsliste"></div></div>
     <div class="det" id="det">
       <div class="dh"><div><h2 id="dn" style="font-size:22px"></h2><div class="big num"><span id="dp"></span> <span id="dc" class="mut" style="display:inline-block;font-size:18px;font-weight:700"></span></div><div class="cq" id="cq"></div></div>
-        <div class="bar" style="margin:0"><div class="seg" id="mode" role="group" aria-label="Zeitraum"><button data-v="d">Tage</button><button data-v="m">15 Minuten</button></div><button class="btn" id="rm">Entfernen</button></div></div>
+        <div class="bar" style="margin:0"><button class="btn" id="rm">Entfernen</button><button type="button" class="btn" id="zur" hidden>Zurück zu den Anomalien</button></div></div>
       <div class="tv" id="tv" hidden></div>
+      <div class="seg zr" id="mode" role="group" aria-label="Zeitraum"><button type="button" data-v="1T" aria-label="1 Tag">1T</button><button type="button" data-v="1W" aria-label="1 Woche">1W</button><button type="button" data-v="1M" aria-label="1 Monat">1M</button><button type="button" data-v="3M" aria-label="3 Monate">3M</button><button type="button" data-v="6M" aria-label="6 Monate">6M</button><button type="button" data-v="1J" aria-label="1 Jahr">1J</button><button type="button" data-v="5J" aria-label="5 Jahre">5J</button></div>
+      <p class="zs num" id="zs" style="margin:0"></p>
       <div class="chart"><svg id="ch" role="img" aria-label="Kerzenchart"></svg><div class="tip" id="ct"></div></div>
+      <div id="fkw" hidden><h3>Aktiendetails</h3><dl class="fk num" id="fk"></dl><p class="mut" id="fkn" hidden>Börsenwert und KGV sind aus Aktienzahl und Gewinn der letzten vier Quartale gerechnet.</p></div>
       <div class="ver" aria-live="polite"><b id="vt"></b><span class="mut" id="vs"></span></div>
       <ul class="chk" id="ck"></ul>
       <p class="qz" id="qz" hidden></p>
@@ -156,7 +162,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
 </div></section>
 
 <section class="band" id="puls"><div class="in">
-  <div class="two"><h2>Anomalien</h2><p class="lead" style="margin:0">Hier siehst du, welche Aktien sich gerade ungewöhnlich stark bewegen, auch außerhalb deiner Liste. Ein Hinweis heißt: jetzt hinschauen. Er sagt nicht, wohin der Kurs weiterläuft, und zählt nicht zu den Kaufregeln.</p></div>
+  <div class="two"><h2>Anomalien</h2><p class="lead" style="margin:0">Hier siehst du, welche Aktien sich gerade ungewöhnlich stark bewegen, auch außerhalb deiner Liste, und ob die oben gewählten Regeln erfüllt wären. Tippe eine Aktie an, um Chart und Regeln zu sehen. Ein Hinweis heißt: jetzt hinschauen. Er sagt nicht, wohin der Kurs weiterläuft, und zählt nicht zu den Kaufregeln.</p></div>
   <div class="bar" style="margin:22px 0 10px"><div class="seg" id="pa" role="group" aria-label="Auswahl der Aktien"><button data-v="a">Ganzer Markt</button><button data-v="m">Meine Aktien</button></div><button type="button" class="btn" id="mm" aria-pressed="true">Markt-Hinweise an</button></div>
   <p id="mst" style="margin:0 0 14px;font-weight:700"></p>
   <div class="uo" id="ml"></div>

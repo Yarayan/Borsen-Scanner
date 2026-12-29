@@ -1,6 +1,7 @@
 // Holt verzögerte Kurse für Aktien, die es bei Hyperliquid nicht gibt, und schreibt sie als Datei neben die Seite.
 // Danach entsteht puls.json: übliche Bewegung, üblicher Umsatz und Auffälligkeiten der US-Aktien bei Hyperliquid und der Aktien aus aktien.json.
 // markt.json nennt dazu die stärksten Tagesbewegungen im ganzen US-Markt (ab 2 Mrd. $ Börsenwert) und bei großen deutschen Aktien.
+// a/<Kürzel>.json enthält die letzten Kerzen der Aktien, die in markt.json und puls.json vorn stehen, l/<Kürzel>.json dazu bis zu 5 Jahre Verlauf und Unternehmensdaten.
 // Einmal am Tag entsteht termine.json: nächster Termin für Quartalszahlen je Aktie.
 // Aufruf: node kurse.mjs <Zieldatei> [Adresse der bisherigen Datei]
 import fs from 'node:fs';
@@ -25,10 +26,13 @@ const fertig = (b, ex) => { const h = ort(Date.now() / 1e3, ex); return b.map(x 
 async function index(k) { const [sym, ex] = INDEX[k], d = fertig((await yahoo(sym, '1d', '1y')).b, ex).map(x => [x[0], x[4]]).slice(-170); if (d.length < 21) throw new Error('zu wenige Kurse'); return d; }
 // Index im Tagesverlauf für die AY-Regeln: Ende und Schluss jeder fertigen Viertelstunde der letzten 20 Sitzungen, dazu der letzte Kurs
 async function gang(k) { const [sym, ex] = INDEX[k], [, auf, zu] = EX[ex], q = await yahoo(sym, '15m', '1mo'), at = q.meta.regularMarketTime, m = q.b.filter(b => { const z = ort(b[0], ex).m; return b[0] % 900 === 0 && z >= auf && z < zu && b[0] + 900 <= at + 60; }).map(b => [b[0] + 900, r4(b[4])]).slice(-20 * Math.ceil((zu - auf) / 15)); if (!m.length) throw new Error('keine Viertelstunden'); return { at, p: r4(q.meta.regularMarketPrice ?? m.at(-1)[1]), m }; }
+function viertel(b, ex, tage) { // Viertelstunden der regulären Sitzung, höchstens so viele Tage
+  const [, auf, zu] = EX[ex], m = new Map();
+  for (const [t, o, h, l, c] of b) { const k = Math.floor(t / 900) * 900, z = ort(k, ex).m; if (z < auf || z >= zu) continue; const v = m.get(k); if (v) { v[2] = Math.max(v[2], h); v[3] = Math.min(v[3], l); v[4] = c; } else m.set(k, [k, o, h, l, c]); }
+  return [...m.values()].sort((a, b) => a[0] - b[0]).slice(-tage * Math.ceil((zu - auf) / 15)).map(b => [b[0], ...b.slice(1).map(r4)]);
+}
 async function hole({ s, yahoo: sym, name, boerse: ex, index: ix }) {
-  const [T, M] = [await yahoo(sym, '1d', '2y'), await yahoo(sym, '15m', '1mo')], [, auf, zu] = EX[ex], m = new Map();
-  for (const [t, o, h, l, c] of M.b) { const k = Math.floor(t / 900) * 900, z = ort(k, ex).m; if (z < auf || z >= zu) continue; const v = m.get(k); if (v) { v[2] = Math.max(v[2], h); v[3] = Math.min(v[3], l); v[4] = c; } else m.set(k, [k, o, h, l, c]); }
-  const bars = [...m.values()].sort((a, b) => a[0] - b[0]).slice(-20 * Math.ceil((zu - auf) / 15)).map(b => [b[0], ...b.slice(1).map(r4)]);
+  const [T, M] = [await yahoo(sym, '1d', '2y'), await yahoo(sym, '15m', '1mo')], bars = viertel(M.b, ex, 20);
   // Der laufende Tag gehört in die 15-Minuten-Kerzen, nicht in die Tageskerzen
   const d = fertig(T.b, ex).slice(-340); // lang genug, damit der 50-Tage-Durchschnitt eingeschwungen ist
   if (!bars.length || d.length < 21) throw new Error('zu wenige Kurse');
@@ -45,7 +49,15 @@ if (Object.keys(aus.s).length) fs.writeFileSync(ziel, JSON.stringify(aus));
 const kenn = (d, ix, Engine, Puls) => { if (d.length < 21) return null; const f = Engine.features(d).at(-1), td = Puls.tagsd(d, ix); return td ? [r4(f.c), +(100 * td).toFixed(2), +f.adr.toFixed(2), r4(f.hi5)] : null; };
 const gross = n => n.length > 5 && n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s.-])(\S)/g, (_, a, b) => a + b.toUpperCase()) : n; // Yahoo schreibt deutsche Namen oft groß und hängt nach Leerzeichen die Aktienart an
 const kurz = n => gross((n || '').replace(/\s{2,}.*$/, '').replace(/,? (Inc\.?|Incorporated|Corp\.?|Corporation|Aktiengesellschaft|Ltd\.?|Limited|plc|PLC|N\.V\.|S\.A\.|AG|SE|KGaA|Co\.|PBC|Holdings?|Group|Common Stock|& Co\.?|St|O\.N\.|Class [A-C]|\(The\))(?=[ ,.]|$)/gi, '').replace(/[\s,.&]+$/, '').trim()).slice(0, 32);
+// Terminkalender von Yahoo für einige Kürzel, a und b in Tagen ab heute. roh: Kürzel -> Map(Datum -> [geschätzt, Tageszeit, Zeitpunkt]). Gibt zurück, ob es geklappt hat
+async function kalender(a, b, y, roh) { const T = 864e5, jetzt = Date.now(); for (let i = 0; i < 3; i++) try {
+  const r = await fetch(`https://query${1 + i % 2}.finance.yahoo.com/ws/screeners/v1/finance/calendar-events?countPerDay=100&modules=earnings&startDate=${jetzt + a * T}&endDate=${jetzt + b * T}&tickersFilter=${encodeURIComponent(y.join())}`, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status);
+  // Datum am Börsenort: der Tag im Kalender ist nach New York gerechnet und liegt bei deutschen Aktien einen Tag zu früh
+  for (const tag of (await r.json()).finance.result.earnings || []) for (const x of tag.records) (roh[x.ticker] ??= new Map()).set(ort(x.startDateTime / 1e3, x.ticker.includes('.') ? 'DE' : 'US').d, [x.dateIsEstimate, x.startDateTimeType, x.startDateTime]); return true; } catch { await warte(800 * (i + 1)); } return false; }
+const tageszeit = ([, art, t], ex) => { if (art === 'BMO') return 'v'; if (art === 'AMC') return 'n'; if (art !== 'TAS') return ''; const z = ort(t / 1e3, ex).m; return z <= EX[ex][1] ? 'v' : z >= EX[ex][2] ? 'n' : ''; }; // TAS = Uhrzeit bekannt
 const kuerzel = new Map(liste.map(a => [a.s, a.yahoo])); // Kürzel der Seite -> Kürzel bei Yahoo, für die Termine unten
+const montag = d => { const t = new Date(d + 'T12:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); };
+const BRANCHE = { Technology: 'Technologie', 'Communication Services': 'Kommunikation und Medien', 'Consumer Cyclical': 'Konsum und Freizeit', 'Consumer Defensive': 'Täglicher Bedarf', Healthcare: 'Gesundheit', 'Financial Services': 'Finanzen', Industrials: 'Industrie', Energy: 'Energie', 'Basic Materials': 'Grundstoffe', 'Real Estate': 'Immobilien', Utilities: 'Versorger' };
 // ---------- Auffälligkeiten (puls.json). Ein Fehler hier darf die Kursdatei oben nicht gefährden ----------
 try {
   const req = createRequire(import.meta.url), Engine = req('./quelle/engine.js'), Puls = req('./quelle/puls.js'), V = 1, jetzt = Math.floor(Date.now() / 1e3), zielP = ziel.replace(/kurse\.json$/, 'puls.json'); if (zielP === ziel) throw new Error('Zieldatei muss kurse.json heißen');
@@ -55,7 +67,7 @@ try {
   const eigen = liste.map(a => ({ s: a.s, y: a.yahoo, ex: a.boerse, ix: a.boerse === 'US' ? 'QQQ' : a.index })), da = new Set(eigen.map(a => a.s)), alle = [...eigen, ...[...new Set([...KERN, ...hl.keys()])].filter(s => !da.has(s)).slice(0, 120).map(s => ({ s, y: s, ex: 'US', ix: 'QQQ', px: hl.get(s) }))];
   const lage = ex => { const n = Engine.ny(jetzt, ex), e = Engine.dayEnd(n.d, ex), offen = e > 0 && n.m >= Engine.EX[ex].open && n.m < e + 20, z = new Date(n.d + 'T12:00Z'); z.setUTCDate(z.getUTCDate() + 1); // bis 20 Minuten nach Schluss nachladen
     const vorbei = e > 0 && n.m >= e; let d = n.d, i = 0; if (!vorbei) do { const v = new Date(d + 'T12:00Z'); v.setUTCDate(v.getUTCDate() - 1); d = v.toISOString().slice(0, 10); } while (!Engine.dayEnd(d, ex) && i++ < 12); return { offen, fuer: vorbei ? z.toISOString().slice(0, 10) : n.d, letzter: d }; }; // letzter = letzter abgeschlossener Handelstag
-  const L = { US: lage('US'), DE: lage('DE') }, IX = { QQQ: 'QQQ', MDAX: '^MDAXI', DAX: '^GDAXI' }, ixb = {}, ohne = new Set(kein), puls = { v: V, t: jetzt, s: {} }; let neu = 0, alte = 0, reihe = ging ? 0 : 6; // ohne = Kürzel ohne passende Aktie bei Yahoo, erst morgen wieder versuchen
+  const L = { US: lage('US'), DE: lage('DE') }, IX = { QQQ: 'QQQ', MDAX: '^MDAXI', DAX: '^GDAXI' }, ixb = {}, ohne = new Set(kein), puls = { v: V, t: jetzt, s: {} }, roh15 = new Map(); let neu = 0, alte = 0, reihe = ging ? 0 : 6; // ohne = Kürzel ohne passende Aktie bei Yahoo, erst morgen wieder versuchen
   const einer = async a => {
     const w = war[a.s], z = L[a.ex]; if (!w && ohne.has(a.s)) return; if (w && w.a && !z.offen && w.fuer === z.fuer && w.qd >= z.letzter) { puls.s[a.s] = w; alte++; return; } // Börse zu und schon alles ausgewertet
     if (reihe >= 6) { if (w) puls.s[a.s] = w; return; }
@@ -63,27 +75,27 @@ try {
       const Y = await yahoo(a.y, '15m', '60d', da.has(a.s) ? 3 : 2), M = Y.meta; reihe = 0;
       if (a.ex === 'US' && (M.currency !== 'USD' || M.exchangeTimezoneName !== 'America/New_York' || !['EQUITY', 'ETF'].includes(M.instrumentType) || (a.px && Math.abs(a.px / M.regularMarketPrice - 1) > .25))) { ohne.add(a.s); return; } // gleiches Kürzel, anderes Papier
       const ib = await (ixb[a.ix] ??= yahoo(IX[a.ix], '15m', '60d')), p = Puls.profil(Y.b, ib.b, a.ex, z.fuer), tg = kenn(Engine.mergeDaily([], Y.b, a.ex).filter(x => x[0] < z.fuer), new Map(Engine.mergeDaily([], ib.b, a.ex).map(x => [x[0], x[4]])), Engine, Puls), r = Puls.lauf(Y.b, ib.b, a.ex, Math.min(M.regularMarketTime, ib.meta.regularMarketTime) + 5); if (!p || !r.qd) { ohne.add(a.s); return; }
-      puls.s[a.s] = { n: kurz(M.shortName || M.longName), a: M.instrumentType === 'ETF' ? 'F' : 'E', tg, x: a.ex, ix: a.ix, at: M.regularMarketTime, fuer: z.fuer, ...p, q: r.q, qd: r.qd, l: r.l, e: r.e }; neu++;
+      puls.s[a.s] = { n: kurz(M.shortName || M.longName), a: M.instrumentType === 'ETF' ? 'F' : 'E', tg, x: a.ex, ix: a.ix, at: M.regularMarketTime, fuer: z.fuer, ...p, q: r.q, qd: r.qd, l: r.l, e: r.e }; roh15.set(a.s, Y); neu++;
     } catch (e) { const da = /HTTP 40[04]|undefined|null/.test(e.message); if (!da) reihe++; if (w) { puls.s[a.s] = w; alte++; } else if (da) ohne.add(a.s); }
   };
   for (const a of eigen) await einer(a); const rest = alle.slice(eigen.length); await Promise.all([0, 1, 2].map(async () => { while (rest.length) { await einer(rest.shift()); await warte(60); } }));
   if (reihe >= 6) console.log('::warning::Yahoo antwortet gerade nicht, Auffälligkeiten bleiben zum Teil auf dem alten Stand.');
   for (const a of alle) if (puls.s[a.s]) kuerzel.set(a.s, a.y);
   puls.w = [tag, [...ohne]]; if (Object.keys(puls.s).length) { fs.writeFileSync(zielP, JSON.stringify(puls)); console.log(`puls.json: ${neu} neu, ${alte} übernommen, ${ohne.size} ohne passende Kurse, ${Object.values(puls.s).reduce((n, x) => n + x.e.length, 0)} Auffälligkeiten, ${Math.round(fs.statSync(zielP).size / 1024)} KB`); }
-  await markt(Engine, Puls, puls);
+  await markt(Engine, Puls, puls, roh15, da);
 } catch (e) { console.log('::warning::Auffälligkeiten: ' + e.message); }
 // ---------- Stärkste Bewegungen im ganzen Markt (markt.json) ----------
-async function markt(Engine, Puls, puls) {
+async function markt(Engine, Puls, puls, roh15, eigen) {
   const zielM = ziel.replace(/kurse\.json$/, 'markt.json'), jetzt = Math.floor(Date.now() / 1e3), ende = Date.now() + 60000; let war = null;
   if (alt) try { const a = await fetch(alt.replace(/kurse\.json$/, 'markt.json'), { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); if (j.v === 1 && j.s) war = j; } } catch {}
   try {
     const DE = 'ADS AIR ALV BAS BAYN BEI BMW BNR CBK CON DTG DBK DB1 DHL DTE EOAN FRE FME G1A HNR1 HEI HEN3 IFX MBG MRK MTX MUV2 PAH3 QIA RHM RWE SAP G24 SIE ENR SHL SY1 VOW3 VNA ZAL P911 SRT3 AIXA AG1 NDA BC8 GBF BFSA EVD DHER TMV EVK FRA FNTN FPE3 HFG HAG HOT BOSS IOS JEN JUN3 SDF KGX KBX KRN LXS LEG LHA NEM NDX1 PSM PUM RAA R3NK RRTL SHA0 SAX TEG TKA TUI1 TLX UTDI WAF WCH AMV0 TKMS EVT SMHN AFX GXI ADN1 SZG S92 VBK DEZ NA9 1U1 DRW3 DUE FIE HDD JST KCO SGL SIX2 YSN KTN DOU COK SFQ ECV PNE3 GFT'.split(' ').map(s => s + '.DE');
     const NAME = { HNR1: 'Hannover Rück', MUV2: 'Münchener Rück', FRA: 'Fraport', SAX: 'Ströer', DB1: 'Deutsche Börse', DUE: 'Dürr', DRW3: 'Drägerwerk', HDD: 'Heidelberger Druck', SGL: 'SGL Carbon', P911: 'Porsche AG', PAH3: 'Porsche Holding', BMW: 'BMW', MRK: 'Merck', SFQ: 'SAF-Holland', AMV0: 'Aumovio', BNR: 'Brenntag', ECV: 'Encavis', NA9: 'Nagarro' }; // lesbarer als bei Yahoo
     const holJ = async pfad => { let f; for (let i = 0; i < 3; i++) try { const a = await fetch(`https://query${1 + i % 2}.finance.yahoo.com/${pfad}`, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) }); if (!a.ok) throw new Error('HTTP ' + a.status); return await a.json(); } catch (e) { f = e; await warte(1000 * (i + 1)); } throw f; };
-    const M = new Map(), IX = { US: ['SPY', 'SPY'], DE: ['^MDAXI', 'MDAX'] }, ix = {}; // M: Kürzel -> [Name, Börse, Kurs, Tagesänderung in %, Zeitpunkt, Umsatz in Stück]
+    const info = new Map(), M = new Map(), IX = { US: ['SPY', 'SPY'], DE: ['^MDAXI', 'MDAX'] }, ix = {}; // M: Kürzel -> [Name, Börse, Kurs, Tagesänderung in %, Zeitpunkt, Umsatz in Stück]
     for (const ex in IX) { const q = await yahoo(IX[ex][0], '1d', '3mo'), n = ort(q.meta.regularMarketTime, ex), T = new Map(q.b.map(b => [ort(b[0], ex).d, b[4]])), vor = [...T.keys()].filter(d => d < n.d).at(-1); ix[ex] = { d: n.d, m: n.m, at: q.meta.regularMarketTime, r: +(100 * (q.meta.regularMarketPrice / T.get(vor) - 1)).toFixed(2), T }; }
     for (const art of ['day_losers', 'day_gainers']) for (const q of (await holJ(`v1/finance/screener/predefined/saved?scrIds=${art}&count=250&formatted=false`)).finance.result[0].quotes)
-      if (q.quoteType === 'EQUITY' && q.currency === 'USD' && /^[A-Z]{1,5}(-[A-Z])?$/.test(q.symbol) && q.regularMarketPrice >= 3 && q.regularMarketPrice * q.averageDailyVolume3Month >= 1e7 && ort(q.regularMarketTime, 'US').d === ix.US.d) M.set(q.symbol, [kurz(q.displayName || q.shortName || q.longName), 'US', q.regularMarketPrice, q.regularMarketChangePercent, q.regularMarketTime, q.regularMarketVolume]);
+      if (q.quoteType === 'EQUITY' && q.currency === 'USD' && /^[A-Z]{1,5}(-[A-Z])?$/.test(q.symbol) && q.regularMarketPrice >= 3 && q.regularMarketPrice * q.averageDailyVolume3Month >= 1e7 && ort(q.regularMarketTime, 'US').d === ix.US.d) M.set(q.symbol, [kurz(q.displayName || q.shortName || q.longName), 'US', q.regularMarketPrice, q.regularMarketChangePercent, q.regularMarketTime, q.regularMarketVolume]), q.marketCap > 0 && info.set(q.symbol, [Math.round(q.marketCap / q.regularMarketPrice), q.trailingPE > 0 ? q.regularMarketPrice / q.trailingPE : q.epsTrailingTwelveMonths ?? null]);
     for (let i = 0; i < DE.length; i += 20) { const j = await holJ(`v8/finance/spark?symbols=${DE.slice(i, i + 20).join()}&range=1d&interval=15m`).catch(() => ({})); for (const s in j) { const q = j[s], k = q.close?.length - 1; if (k >= 0 && q.previousClose > 0 && ort(q.timestamp[k], 'DE').d === ix.DE.d) M.set(s, ['', 'DE', q.close[k], 100 * (q.close[k] / q.previousClose - 1), Math.min(q.timestamp[k] + 900, ix.DE.at), null]); } }
     // Kennzahlen je Aktie einmal am Handelstag holen, danach aus der bisherigen Datei übernehmen. Deutsche Aktien immer alle, US-Aktien nach Stärke der Bewegung
     const K = war?.k || {}, k = {}, offen = []; for (const [s, q] of M) { const w = K[s]; if (w && w[0] === ix[q[1]].d) k[s] = w; else offen.push(s); } offen.sort((a, b) => Math.abs(M.get(b)[3]) - Math.abs(M.get(a)[3]));
@@ -94,8 +106,50 @@ async function markt(Engine, Puls, puls) {
     for (const [s, q] of M) { const g = k[s]; if (!g || g.length < 6) continue; const [, c, td, adr, h5, mv, name] = g, I = ix[q[1]]; if (Math.abs(q[2] / c - 1 - q[3] / 100) > .02) continue; aus.n[q[1]]++; // Schluss davor passt nicht zur Tagesänderung (Split, Dividende): weglassen
       const z = 100 * (Math.log(1 + q[3] / 100) - Math.log(1 + I.r / 100)) / td, v = q[1] === 'US' && anteil > .02 && q[5] ? q[5] / (mv * anteil) : null;
       aus.s[s] = [q[0] || NAME[s.slice(0, -3)] || name, q[1], r4(q[2]), +q[3].toFixed(2), +z.toFixed(2), v == null ? null : +v.toFixed(2), q[4], adr, h5]; }
-    if (!Object.keys(aus.s).length) throw new Error('keine Kurse'); fs.writeFileSync(zielM, JSON.stringify(aus)); console.log(`markt.json: ${aus.n.US} US-Aktien und ${aus.n.DE} deutsche, ${offen.length} offen, ${Math.round(fs.statSync(zielM).size / 1024)} KB, ${Math.round((Date.now() - ende + 60000) / 1e3)} s`);
+    if (!Object.keys(aus.s).length) throw new Error('keine Kurse');
+    // Detaildateien: alle US-Aktien aus puls.json und je Börse die 40 stärksten Bewegungen
+    const plan = Object.entries(puls.s).filter(([s]) => !eigen.has(s)).map(([s, p]) => ({ s, y: s, ex: p.x, at: p.at, fonds: p.a === 'F', Y: roh15.get(s) })), kraft = x => x[5] >= 3 && Math.abs(x[4]) >= 1.5 ? Math.max(2, Math.abs(x[4])) : Math.abs(x[4]);
+    for (const ex in ix) plan.push(...Object.entries(aus.s).filter(([s, x]) => x[1] === ex && !puls.s[s] && !eigen.has(s.replace(/\.DE$/, ''))).sort((a, b) => kraft(b[1]) - kraft(a[1])).slice(0, 40).map(([s, x]) => ({ s, y: s, ex, at: x[6], nah: true, info: info.get(s) })));
+    plan.unshift(...liste.map(a => ({ s: a.s, y: a.yahoo, ex: a.boerse, nurLang: true })));
+    try { aus.f = await details(plan, Object.fromEntries(Object.keys(ix).map(ex => [ex, ix[ex].d]))); } catch (e) { console.log('::warning::Detaildateien: ' + e.message); aus.f = []; }
+    fs.writeFileSync(zielM, JSON.stringify(aus)); console.log(`markt.json: ${aus.n.US} US-Aktien und ${aus.n.DE} deutsche, ${offen.length} offen, ${Math.round(fs.statSync(zielM).size / 1024)} KB, ${Math.round((Date.now() - ende + 60000) / 1e3)} s`);
   } catch (e) { console.log('::warning::Marktübersicht: ' + e.message); if (war) fs.writeFileSync(zielM, JSON.stringify(war)); }
+}
+
+// ---------- Dateien je Aktie für die Detailansicht ----------
+// a/<Kürzel>.json: h = Zeitpunkt des Abrufs, tag = letzter Handelstag, at = Stand der Kurse, d = 150 Tageskerzen, m = Viertelstunden der letzten fünf Tage, z = nahe Quartalszahlen wie in termine.json
+// l/<Kürzel>.json: tag, d = Tageskerzen eines Jahres, w = Wochenkerzen davor bis 5 Jahre zurück, u = Umsatz [Tag, Stück, üblich], b = [Aktienzahl, Gewinn je Aktie, Branche, geholt am]
+async function firma(sym, waehrung) { // Aktienzahl, Gewinn je Aktie der letzten vier Quartale, Branche
+  const j = async u => { const a = await fetch('https://query1.finance.yahoo.com/' + u, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12000) }); if (!a.ok) throw new Error('HTTP ' + a.status); return a.json(); }, n = Math.floor(Date.now() / 1e3), y = encodeURIComponent(sym);
+  const [F, S] = await Promise.all([j(`ws/fundamentals-timeseries/v1/finance/timeseries/${y}?symbol=${y}&type=quarterlyOrdinarySharesNumber,trailingNetIncome&period1=${n - 5e7}&period2=${n}`), j(`v1/finance/search?q=${y}&quotesCount=1&newsCount=0`)]), W = {};
+  for (const r of F.timeseries?.result || []) { const t = r.meta.type[0], a = (r[t] || []).filter(Boolean).at(-1); if (a && a.currencyCode === waehrung && Date.now() - Date.parse(a.asOfDate) < 4e10) W[t] = a.reportedValue.raw; } // andere Währung: oft ein Hinterlegungsschein mit anderem Verhältnis, dann lieber keine Zahl
+  const sh = W.quarterlyOrdinarySharesNumber || null, q = S.quotes?.[0]; return [sh, sh && W.trailingNetIncome != null ? +(W.trailingNetIncome / sh).toFixed(4) : null, q?.symbol === sym ? BRANCHE[q.sector || q.sectorDisp] || '' : ''];
+}
+async function details(plan, tage) {
+  const ordner = o => ziel.replace(/kurse\.json$/, o + '/'), basis = o => alt.replace(/kurse\.json$/, o + '/'), jetzt = Math.floor(Date.now() / 1e3), heute = new Date().toISOString().slice(0, 10), start = Date.now(), ende = start + 90000, da = [], zahl = { neu: 0, lang: 0, firma: 0, fehlt: 0 }; for (const o of ['a', 'l']) fs.mkdirSync(ordner(o), { recursive: true });
+  const reihum = async (n, L, f) => { const q = [...L]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await f(q.shift()); })); }, hol = async (o, s) => { try { const a = await fetch(basis(o) + s + '.json', { signal: AbortSignal.timeout(8000) }); if (a.ok) { const j = await a.json(); if (j.v === 1 && j.d?.length) return j; } } catch {} return null; };
+  const spaet = (sec, ex) => { const h = ort(sec, ex); return h.d > tage[ex] || (h.d === tage[ex] && h.m >= EX[ex][2] + 15); }; // nach Börsenschluss: Viertelstunden ändern sich nicht mehr
+  if (alt) await reihum(10, plan, async p => { [p.lang, p.war] = await Promise.all([hol('l', p.s), !p.nurLang && spaet(jetzt, p.ex) ? hol('a', p.s) : null]); });
+  const nah = plan.filter(p => p.nah && p.lang?.zd !== heute).map(p => p.s), Z = {}, zOk = new Set(); // Termine einmal am Tag
+  for (let i = 0; i < nah.length; i += 50) { const L = nah.slice(i, i + 50); if (await kalender(-10, 11, L, Z)) L.forEach(s => zOk.add(s)); }
+  let zu = 0; await reihum(4, plan, async p => {
+    const tag = tage[p.ex], geht = () => Date.now() < ende && zu < 10, fehler = e => { if (/HTTP 40[04]|wenige/.test(e.message)) return; if (!zu++) console.log(`::notice::Detaildatei ${p.s}: ${e.message}`); }; let L = p.lang, A = p.war;
+    if (L?.tag !== tag && geht()) try {
+      const Y = await yahoo(p.y, '1d', '5y', 2), T = fertig(Y.b, p.ex), d = T.slice(-265), w = new Map(), ab = d.length ? montag(d[0][0]) : ''; if (d.length < 21) throw new Error('zu wenige Kurse');
+      for (const x of T) { const k = montag(x[0]); if (k >= ab) break; const v = w.get(k); if (v) { v[2] = Math.max(v[2], x[2]); v[3] = Math.min(v[3], x[3]); v[4] = x[4]; } else w.set(k, [k, ...x.slice(1)]); }
+      const V = Y.b.slice(-T.length).map(x => x[5]), u = V.slice(0, T.length).slice(-21); L = { v: 1, tag, d, w: [...w.values()], u: u.length > 20 && u.at(-1) ? [T.at(-1)[0], u.at(-1), Math.round(u.slice(0, -1).sort((a, b) => a - b)[10])] : null, b: L?.b, z: L?.z, zd: L?.zd, c: Y.meta.currency }; zahl.lang++; await warte(40);
+    } catch (e) { fehler(e); }
+    if (!L) { zahl.fehlt++; return; }
+    if (p.info) L.b = [p.info[0], p.info[1] == null ? null : +p.info[1].toFixed(4), L.b?.[2], L.b?.[3]];
+    if (!p.fonds && !(L.b?.[2] && L.b[3] > new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)) && L.b?.[3] !== heute && zahl.firma < 90 && geht()) { zahl.firma++; try { const b = await firma(p.y, L.c); L.b = [p.info ? L.b[0] : b[0], p.info ? L.b[1] : b[1], b[2], heute]; } catch (e) { fehler(e); } } // Unternehmensdaten einmal in der Woche
+    if (zOk.has(p.s)) { const T = Z[p.s] || new Map(), D = [...T.keys()].sort(), n = D.find(x => x >= heute), v = D.filter(x => x < heute).at(-1); L.z = [n || '', n && !T.get(n)[0] ? 1 : 0, n ? tageszeit(T.get(n), p.ex) : '', v || '']; L.zd = heute; }
+    fs.writeFileSync(ordner('l') + p.s + '.json', JSON.stringify(L)); if (p.nurLang) return;
+    if (!(A && A.tag === tag && A.m?.length && spaet(A.h, p.ex)) && geht()) try {
+      const Y = p.Y || await yahoo(p.y, '15m', '5d', 2), m = viertel(Y.b, p.ex, 5); if (!m.length) throw new Error('zu wenige Kurse'); A = { v: 1, h: jetzt, tag, x: p.ex, at: Y.meta.regularMarketTime, m }; zahl.neu++; if (!p.Y) await warte(40);
+    } catch (e) { fehler(e); A ??= alt ? await hol('a', p.s) : null; }
+    if (!A) { zahl.fehlt++; return; } fs.writeFileSync(ordner('a') + p.s + '.json', JSON.stringify({ ...A, d: L.d.slice(-150), z: L.z })); da.push(p.s);
+  });
+  console.log(`Detaildateien: ${da.length} Aktien, ${zahl.neu} mit neuen Kerzen, ${zahl.lang} mit neuem Verlauf, ${zahl.firma} mit neuen Unternehmensdaten, ${zahl.fehlt} fehlen, ${Math.round((Date.now() - start) / 1e3)} s`); return da.sort();
 }
 
 // ---------- Quartalszahlen (termine.json): je Aktie [Datum, bestätigt 1/0, v = vor Handelsbeginn / n = nach Handelsschluss / '', letzter Termin] ----------
@@ -108,16 +162,13 @@ try {
   else {
     const Y = [...new Set(kuerzel.values())], roh = {}, plan = []; let offen = 0;
     for (let i = 0; i < Y.length; i += 50) { for (let k = 0; k < 14; k++) plan.push([-(k + 1) * 30, -k * 30, Y.slice(i, i + 50)]); for (let k = 0; k < 4; k++) plan.push([k * 30, (k + 1) * 30, Y.slice(i, i + 50)]); }
-    const holT = async ([a, b, y]) => { for (let i = 0; i < 3; i++) try {
-      const r = await fetch(`https://query${1 + i % 2}.finance.yahoo.com/ws/screeners/v1/finance/calendar-events?countPerDay=100&modules=earnings&startDate=${jetzt + a * T}&endDate=${jetzt + b * T}&tickersFilter=${encodeURIComponent(y.join())}`, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status);
-      // Datum am Börsenort: der Tag im Kalender ist nach New York gerechnet und liegt bei deutschen Aktien einen Tag zu früh
-      for (const tag of (await r.json()).finance.result.earnings || []) for (const x of tag.records) (roh[x.ticker] ??= new Map()).set(ort(x.startDateTime / 1e3, x.ticker.includes('.') ? 'DE' : 'US').d, [x.dateIsEstimate, x.startDateTimeType, x.startDateTime]); return; } catch { await warte(800 * (i + 1)); } offen++; };
+    const holT = async ([a, b, y]) => { if (!await kalender(a, b, y, roh)) offen++; };
     await Promise.all([0, 1, 2].map(async () => { while (plan.length) await holT(plan.shift()); }));
     if (offen > 3 || !Object.keys(roh).length) { if (war) fs.writeFileSync(zielT, JSON.stringify(war)); throw new Error(`${offen} Abfragen ohne Antwort${war ? ', alte Termine bleiben' : ''}`); }
     const plus = (d, n) => new Date(Date.parse(d) + n * T).toISOString().slice(0, 10), aus = { v: 1, d: heute, s: {} }; let fest = 0, etwa = 0;
     for (const [s, y] of kuerzel) {
       const m = roh[y], ex = y.includes('.') ? 'DE' : 'US'; if (!m) { aus.s[s] = null; continue; } const A = [...m.keys()].sort(), vor = A.filter(d => d < heute), nach = A.filter(d => d >= heute), letzter = vor.at(-1) || '';
-      const wann = d => { const [, art, t] = m.get(d); if (art === 'BMO') return 'v'; if (art === 'AMC') return 'n'; if (art !== 'TAS') return ''; const z = ort(t / 1e3, ex).m; return z <= EX[ex][1] ? 'v' : z >= EX[ex][2] ? 'n' : ''; }; // TAS = Uhrzeit bekannt
+      const wann = d => tageszeit(m.get(d), ex);
       if (nach.length) { aus.s[s] = [nach[0], m.get(nach[0])[0] ? 0 : 1, wann(nach[0]), letzter]; m.get(nach[0])[0] ? etwa++ : fest++; continue; }
       const g = vor.map(d => plus(d, 364)).filter(d => d >= plus(letzter, 60) && d <= plus(letzter, 130) && d >= plus(heute, -10))[0] || plus(letzter, 91); // ohne Vorjahr: ein Quartal nach dem letzten Termin
       aus.s[s] = g < plus(heute, -10) ? ['', 0, '', letzter] : [g, 0, wann(letzter), letzter]; if (aus.s[s][0]) etwa++;

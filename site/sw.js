@@ -3,7 +3,7 @@ const C = 'luk-1', F = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-192.
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('luk-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
-  const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin || /(kurse|puls|markt)\.json/.test(r.url)) return;
+  const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin || /(kurse|puls|markt)\.json|\/[al]\/[A-Z0-9.-]+\.json/.test(r.url)) return;
   e.respondWith(fetch(r).then(a => { if (a.ok) { const k = a.clone(); e.waitUntil(caches.open(C).then(c => c.put(r.mode === 'navigate' ? './' : r, k))); } return a; }).catch(() => caches.match(r.mode === 'navigate' ? './' : r).then(a => a || Response.error())));
 });
 self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(w => w.length ? w[0].focus() : self.clients.openWindow('./'))); });
