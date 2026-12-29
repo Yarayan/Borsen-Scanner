@@ -1,0 +1,22 @@
+name: Probe Sprachmodell
+on:
+  push:
+    branches: [ki-probe]
+permissions:
+  contents: read
+jobs:
+  messen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: mkdir daten && for f in gruende markt puls kurse; do curl -sf -o daten/$f.json "https://yarayan.github.io/Borsen-Scanner/$f.json"; done; node ki/erklaeren.mjs plan daten arbeit.json
+      - run: ki/lade.sh "$PWD/modell/modell.gguf" && cd ki && npm ci --omit=optional --ignore-scripts --no-audit --no-fund; df -h / | tail -1
+      - env:
+          SEKUNDEN: 330
+        run: |
+          node ki/erklaeren.mjs schreibe arbeit.json modell/modell.gguf aus.json
+          node -e "const e=JSON.parse(require('fs').readFileSync('aus.json'));for(const k in e.s)console.log('TEXT',k,e.s[k][2],e.s[k][3],'##',e.s[k][4]);for(const u of Object.values(e.u))console.log('TITEL',u[0])"

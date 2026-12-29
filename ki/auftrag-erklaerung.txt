@@ -11,7 +11,7 @@ Regeln:
 - Fachwörter: warning letter = Warnschreiben, action oder suit = Klage, settlement = Vergleich, issuer bid und buyback = Aktienrückkauf, foundry = Chipfabrik, mechanical buying = automatische Käufe, stake = Beteiligung, guidance = Prognose, offering = Ausgabe neuer Aktien, short seller = Leerverkäufer, dilution = Verwässerung (mehr Aktien, kleinerer Anteil je Aktie).
 
 Antworte als JSON mit zwei Feldern:
-"text": 2 bis 5 Sätze. Zuerst, was passiert ist. Dann, warum das den Kurs bewegt. Dann wichtige Zahlen, Termine und Einwände aus den Meldungen.
+"text": 3 bis 6 Sätze, bei wenig Stoff weniger. Zuerst, was passiert ist. Dann, warum das den Kurs bewegt. Dann wichtige Zahlen, Termine, Hintergründe und Einwände aus den Meldungen. Jeder Satz bringt eine neue Angabe.
 "kurz": danach ein einziger Satz mit dem Kern, höchstens 20 Wörter, anders formuliert als im Text.
 
 Beispiel
