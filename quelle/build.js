@@ -19,7 +19,7 @@ out.ix={};for(const[k,s,ex]of[['IWB','IWB','US'],['MDAX','MDAXI','DE']]){const l
 // Index im Tagesverlauf für den Rücktest seit Oktober: Schluss jeder Viertelstunde, fehlende aus der Stundenreihe
 out.im={};for(const k of['SPY','IWB']){const m=new Map(L(k,'15m').map(b=>[b[0],b[4]])),st=L(k,'1h');let p=0,leer=0;out.im[k]=T.map(t=>{let v=m.get(t);if(v==null){leer++;v=st.filter(b=>b[0]+3600<=t+900&&b[0]>t-10800).at(-1)?.[4]??st.find(b=>b[0]>=t-3600)[1]}const w=Math.round(v*100)-p;p+=w;return w}).join();console.log('Index',k,'ohne Viertelstunde',leer)}
 out.im.d=L('SPY','1d').map(b=>[E.ny(b[0]).d,Math.round(b[4]*100)]).filter(x=>x[0]>='2026-09-15'&&x[0]<=E.ny(T.at(-1)).d).map(x=>x.join(':')).join(' ');
-const q=JSON.stringify(out);let h=fs.readFileSync('template.html','utf8');
+const q=JSON.stringify(out);let h=fs.readFileSync('template.html','utf8');{const ids=[...h.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]),dop=ids.filter((x,i)=>ids.indexOf(x)!==i);if(dop.length)throw new Error('doppelte Kennungen: '+dop.join())}
 const f64=n=>fs.readFileSync(`fonts/${n}.woff2`).toString('base64'),face=(n,f,w)=>`@font-face{font-family:"${n}";font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${f64(f)}) format("woff2")}`;
 for(const[k,v]of[['/*FONTS*/',face('Red Hat Display','display','300 900')+'\n'+face('Red Hat Text','text','300 700')],['/*ENGINE*/',fs.readFileSync('engine.js','utf8')+'\n'+fs.readFileSync('puls.js','utf8')],['/*DATA*/',q],['/*APP*/',fs.readFileSync('app.js','utf8')]])h=h.replace(k,()=>v);
 // Zustand ohne Skripte einbacken: Seite einmal ohne Netz rendern und die Texte als Startinhalt einsetzen

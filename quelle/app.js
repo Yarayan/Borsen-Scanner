@@ -160,7 +160,7 @@ function tv(s) {
 }
 // ---------- Detail ----------
 function detail(anim) {
-  const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return; tv(s); pulsUi();
+  const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return; tv(s); pulsUi(); grundUi();
   detKnopf(s); $('dn').textContent = kz(s) + (nm(s) ? ' · ' + nm(s) : ''); const p = pxOf(s, q), ch = chg(s, q);
   $('dp').textContent = p ? usd(p) : '…'; $('dc').textContent = ch == null ? '' : sg(ch) + ' % zum letzten Schluss';
   if (!q) { $('vt').textContent = x.err || 'Kurse werden geladen'; $('vs').textContent = c && c.F.length ? 'Zu kurze Kurshistorie für die Durchschnitte.' : ''; zahlenUi(s); $('ck').innerHTML = $('plan').innerHTML = $('cq').innerHTML = $('cq').dataset.h = ''; $('ck').dataset.h = ''; draw(anim); fakten(s); return; }
@@ -302,7 +302,7 @@ async function load(s) {
 }
 // ---------- Kursdatei der Webseite (verzögert, wird vom Server alle rund 15 Minuten erneuert) ----------
 async function getFile() {
-  if (!WEB) return; try { const r = await fetch('kurse.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (FILE && FILE.t === j.t) { if (!PU) await getPuls(); if (!MA) await getMarkt(); return; } FILE = j; await Promise.all([getPuls(), getMarkt()]);
+  if (!WEB) return; try { const r = await fetch('kurse.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (FILE && FILE.t === j.t) { if (!PU) await getPuls(); if (!MA) await getMarkt(); if (!GR) await getGruende(); return; } FILE = j; await Promise.all([getPuls(), getMarkt()]); getGruende();
     for (const s in j.s) { if (j.s[s].x !== 'US') EXC[s] = j.s[s].x; NAMES[s] ??= j.s[s].n; if (st[s] && !['live', 'td'].includes(st[s].src)) fromFile(s); } } catch {}
 }
 function fromFile(s) { const x = mk(s), k = FILE.s[s]; x.d = k.d; x.m = new Map(k.m.map(b => [b[0], b])); x.at = k.at; x.px = fhFrisch(x) ? x.fh.p : null; x.src = 'file'; x.err = ''; x.ver++; dirty = true; }
@@ -469,7 +469,7 @@ try { const j = JSON.parse(localStorage.getItem(PSK)); if (j?.v === 1 && Array.i
 function pulsSave() { const n = Date.now() / 1e3; PE = [...PE.filter(e => !e.m && n - e.t < 40 * 86400).slice(-300), ...PE.filter(e => e.m && n - e.t < 5 * 86400).slice(-150)]; try { localStorage.setItem(PSK, JSON.stringify({ v: 1, e: PE })); } catch {} }
 async function getPuls() { try { const r = await fetch('puls.json?' + FILE.t, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) { const neu = !!PU; PU = j; for (const s in j.s) if (j.s[s].n) NAMES[s] ??= j.s[s].n; dirty = true; pulsAbruf(neu); } } } catch {} }
 const SEH = new Set(); function pulsAbruf(melden) { // neue Auffälligkeiten aus dem Kursabruf melden, für Aktien ohne Livekurs der einzige Weg
-  const T = [], sicht = new Set(vis()); for (const s of S.watch) for (const e of PU.s[s]?.e || []) { const k = s + e[0]; if (SEH.has(k)) continue; SEH.add(k); if (melden && armed && sicht.has(s) && Date.now() / 1e3 - e[0] < 6300 && !PE.some(p => p.s === s && p.a === 's' && p.t >= e[0] && p.t <= e[0] + 1800)) T.push([`${s} ${pfeil(e[3])}`, `${s} auffällig: ${sg(e[1])} % zwischen ${uhr(e[0])} und ${uhr(e[0] + 900)} Uhr, Umsatz ${mal(e[4])} üblich.`]); }
+  const T = [], sicht = new Set(vis()); for (const s of S.watch) for (const e of PU.s[s]?.e || []) { const k = s + e[0]; if (SEH.has(k)) continue; SEH.add(k); if (melden && armed && sicht.has(s) && Date.now() / 1e3 - e[0] < 6300 && !PE.some(p => p.s === s && p.a === 's' && p.t >= e[0] && p.t <= e[0] + 1800)) T.push([`${s} ${pfeil(e[3])}`, `${s} auffällig: ${sg(e[1])} % zwischen ${uhr(e[0])} und ${uhr(e[0] + 900)} Uhr, Umsatz ${mal(e[4])} üblich.${grundText(s, { r: e[1], ri: 0, d: Engine.ny(e[0], exOf(s)).d })}`]); }
   pulsMeld(T);
 }
 const pprof = s => PU?.s[s] || st[s]?.pp || null, fhFrisch = x => !!x?.fh && Date.now() - x.fh.t < 120000;
@@ -505,14 +505,14 @@ function pulsLauf() {
     const g = Math.sign(q.z), a = q.art === 'live' ? 's' : 'v', stufe = a === 'v' && Math.abs(q.z) >= 2 * PL.live ? 2 : 1;
     if (PE.some(e => e.s === s && e.a === a && (a === 's' ? now - e.t < (Math.sign(e.z) === g ? PL.ruhe : 900) : e.d === q.d && Math.sign(e.z) === g && e.st >= stufe))) continue;
     PE.push({ s, t: Math.round(now), a, d: q.d, r: +q.r.toFixed(2), rel: +(q.r - q.ri).toFixed(2), z: +q.z.toFixed(2), p: st[s].px, st: stufe, ix: ixName(s) }); neu = 1;
-    if (sicht.has(s)) T.push([`${s} ${pfeil(g)}`, a === 's' ? `${s} auffällig: ${sg(q.r)} % in ${q.min} Min., ${ixName(s)} ${sg(q.ri)} %. Umsatz wird noch geprüft.` : `${s} auffällig ${q.nach ? 'nach Börsenschluss' : 'vor Börsenöffnung'}: ${sg(q.r)} % seit dem letzten Schluss.`]);
+    if (sicht.has(s)) T.push([`${s} ${pfeil(g)}`, a === 's' ? `${s} auffällig: ${sg(q.r)} % in ${q.min} Min., ${ixName(s)} ${sg(q.ri)} %.${grundText(s, q)} Umsatz wird noch geprüft.` : `${s} auffällig ${q.nach ? 'nach Börsenschluss' : 'vor Börsenöffnung'}: ${sg(q.r)} % seit dem letzten Schluss.${grundText(s, { ...q, vor: true })}`]);
   }
   marktLauf(now); for (const e of PE) {
     if (e.a === 's' && e.v == null && now - e.t < 5 * 86400) { const m = Engine.ny(e.t, exOf(e.s)).m - Engine.EX[exOf(e.s)].open, k = Math.floor(m / 15), auf = Math.floor(e.t / 900) * 900 - k * 900, a = pulsUmsatz(e.s, k, auf), b = pulsUmsatz(e.s, k - 1, auf); // die Bewegung kann in der Kerze davor begonnen haben
       if (a != null || b >= PL.v) { e.v = +Math.max(a ?? 0, b ?? 0).toFixed(2); neu = 1; if (e.v >= PL.v && now - e.t < 3600 && armed && sicht.has(e.s)) T.push([e.s + ' ' + pfeil(e.z), `${e.s}: Umsatz bestätigt, ${mal(e.v)} üblich.`]); } }
     if (e.h1 === undefined || e.h3 === undefined) { const v = e.h1, w = e.h3; pulsDanach(e, now); if (e.h1 !== v || e.h3 !== w) neu = 1; }
   }
-  if (neu) pulsSave(); pulsMeld(T); pulsUi(); pulsListe(); rows();
+  if (neu) pulsSave(); pulsMeld(T); pulsUi(); grundUi(); pulsListe(); rows();
 }
 function pulsDanach(e, now) { // wie es nach 1 und 3 Stunden stand; außerbörsliche ab Eröffnung, höchstens bis Börsenschluss
   if (!st[e.s]) { if (now - e.t > 21600) { e.h1 ??= null; e.h3 ??= null; } return; } // Aktien außerhalb der Liste wertet nur der Kursabruf aus
@@ -588,15 +588,15 @@ function marktLauf(now) {
     const q = viertelMarkt(s, now); if (!q || Math.abs(q.z) < PL.live) { ZM[s] = 0; continue; } ZM[s] = (ZM[s] || 0) + 1; const g = Math.sign(q.z); if (ZM[s] < 2 || PE.some(e => e.s === s && e.a === 's' && now - e.t < (Math.sign(e.z) === g ? PL.ruhe : 900))) continue;
     PE.push({ s, t: Math.round(now), a: 's', d: q.d, r: +q.r.toFixed(2), rel: +(q.r - q.ri).toFixed(2), z: +q.z.toFixed(2), p: q.px, st: 1, ix: 'Nasdaq 100', m: 1 }); pulsSave(); if (einmal(s, g, now)) MQ.push(`${s} ${pfeil(g)} ${sg(q.r)} % in 15 Min.`); }
   ML = marktListe(); const K = q => q.s + q.ex + (q.d || letzterTag('US').naechster) + Math.sign(q.z), F = ML.neu.filter(q => q.n >= 1 && !da.has(q.s)); // nach dem Laden nur melden, was neu dazukommt
-  if (MA && PU && (lebt || MS)) { const erst = !MS; MS ??= new Set(); for (const q of F) { if (MS.has(K(q))) continue; MS.add(K(q)); if (Math.abs(q.r) >= (q.ex === 'DE' ? 3 : 5) && einmal(q.s, Math.sign(q.z), now) && !erst) MQ.push(`${q.s} ${pfeil(q.z)} ${sg(q.r)} % ${q.vor ? 'außerbörslich' : 'heute'}`); } }
+  if (MA && PU && (lebt || MS)) { const erst = !MS; MS ??= new Set(); for (const q of F) { if (MS.has(K(q))) continue; MS.add(K(q)); if (Math.abs(q.r) >= (q.ex === 'DE' ? 3 : 5) && einmal(q.s, Math.sign(q.z), now) && !erst) MQ.push(`${q.s} ${pfeil(q.z)} ${sg(q.r)} % ${q.vor ? 'außerbörslich' : 'heute'}${(g => g ? ` (${g})` : '')(grundKurz(q.y || q.s, q))}`); } }
   if (S.mm === false) MQ = []; if (MQ.length && Date.now() - mqT > 300000) { mqT = Date.now(); const L = MQ.splice(0), t = `Anomalien außerhalb deiner Liste: ${L.slice(0, 5).join(', ')}${L.length > 5 ? ` und ${L.length - 5} weitere` : ''}.`; toast(t); if (S.alarm) { beep(); notify(t); } }
   marktUi();
 }
-const balken = (z, n) => { const p = Math.min(1, Math.abs(n) / 1.5) * 50; return `left:${z > 0 ? 50 : 50 - p}%;width:${p}%`; }, zeitVon = q => { const d = new Date(q.at * 1e3), h = d.toDateString() === new Date().toDateString(); return `${h ? '' : dt(q.d) + ', '}${uhr(q.at)} Uhr`; };
+const balken = (z, n) => { const p = Math.min(1, Math.abs(n) / 1.5) * 50; return `left:${z > 0 ? 50 : 50 - p}%;width:${p}%`; }, zeitVon = q => { if (!q.at) return dt(q.d || Engine.ny(Date.now() / 1e3, q.ex).d); const d = new Date(q.at * 1e3), h = d.toDateString() === new Date().toDateString(); return `${h ? '' : dt(q.d) + ', '}${uhr(q.at)} Uhr`; };
 function marktUi() {
   const nur = S.pa === 'm', da = new Set(S.watch), F = L => nur ? L.filter(q => da.has(q.s)) : L, N = F(ML.neu), A = F(ML.alt), an = N.filter(q => q.n >= 1).length, z = Date.now(), key = q => q.y && !(da.has(q.s) && (q.ex === 'DE') === (exOf(q.s) === 'DE')) ? q.y : q.s;
-  const art = q => { const [w, k] = WO(q.n), m = q.name ?? nm(q.s), x = Math.abs(q.z), k0 = key(q), t = [`${q.live && q.vor ? 'Seit dem letzten Schluss, außerbörslich' : q.live ? 'Heute, live' : q.d === Engine.ny(z / 1e3, q.ex).d ? 'Heute, Stand ' + zeitVon(q) : 'Stand ' + zeitVon(q)}.`, `Gegen den ${q.ix} (${sg(q.ri)} %) ${x < .1 ? 'kaum Unterschied' : `das ${nf(x, 1)}-Fache eines normalen Tages`}.`, q.v != null ? `Umsatz ${mal(q.v)} üblich.` : ''].filter(Boolean).join(' ');
-    return `<article data-s="${esc(k0)}"><div><button type="button" data-s="${esc(k0)}"><b>${esc(q.s)}</b> <span class="mut">${esc(m)}</span></button></div><div class="ur"><b class="${q.r > 0 ? 'g' : 'r'}">${q.r > 0 ? '▲' : '▼'} ${sg(q.r)} %</b></div><div class="pm"><i class="${q.z > 0 ? 'g' : ''}" style="${balken(q.z, q.n)}"></i></div><p><em class="wo ${k}">${w}</em> ${t}</p>${regelStand(k0)}<span class="mehr" aria-hidden="true">Details</span></article>`.replace(/ %/g, '\u00a0%'); };
+  const art = q => { const [w, k] = WO(q.n), m = q.name ?? nm(q.s), x = Math.abs(q.z), k0 = key(q), t = [`${q.live && q.vor ? 'Seit dem letzten Schluss, außerbörslich' : q.live ? 'Heute, live' : q.d === Engine.ny(z / 1e3, q.ex).d ? 'Heute, Stand ' + zeitVon(q) : 'Stand ' + zeitVon(q)}.`, `Gegen den ${q.ix} (${sg(q.ri)} %) ${x < .1 ? 'kaum Unterschied' : `das ${nf(x, 1)}-Fache eines normalen Tages`}.`, q.v != null ? `Umsatz ${mal(q.v)} üblich.` : ''].filter(Boolean).join(' ').replace('.. ', '. ');
+    return `<article data-s="${esc(k0)}"><div><button type="button" data-s="${esc(k0)}"><b>${esc(q.s)}</b> <span class="mut">${esc(m)}</span></button></div><div class="ur"><b class="${q.r > 0 ? 'g' : 'r'}">${q.r > 0 ? '▲' : '▼'} ${sg(q.r)} %</b></div><div class="pm"><i class="${q.z > 0 ? 'g' : ''}" style="${balken(q.z, q.n)}"></i></div><p><em class="wo ${k}">${w}</em> ${t}</p>${grundZeile(k0, q)}${regelStand(k0)}<span class="mehr" aria-hidden="true">Details</span></article>`.replace(/ %/g, '\u00a0%'); };
   const zeigen = marktMehr ? 40 : Math.max(4, Math.min(8, an)); setze('ml', N.length ? N.slice(0, zeigen).map(art).join('') : `<p class="mut">${WEB ? 'Die Marktdaten laden noch.' : 'Den ganzen Markt zeigt nur die Webseite.'}</p>`); $('mx').hidden = N.length <= 4; $('mx').textContent = marktMehr ? 'Weniger zeigen' : `Die stärksten ${Math.min(40, N.length)} zeigen`;
   const ruhig = !an, t = !N.length ? '' : `${N.length === 1 ? `Nur eine Aktie mit heutigen Kursen, sie bewegt sich ${an ? 'ungewöhnlich stark' : 'nicht ungewöhnlich stark'}.` : an ? `${an} von ${N.length} Aktien ${an === 1 ? 'bewegt' : 'bewegen'} sich heute ungewöhnlich stark.` : `Keine der ${N.length} Aktien bewegt sich heute ungewöhnlich stark.`} Geprüft um ${new Date(pulsZeit || z).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`; if ($('mst').textContent !== t) $('mst').textContent = t;
   $('md').hidden = !A.length; const aa = A.filter(q => q.n >= 1); if (A.length) { $('mds').textContent = `Letzte ${A[0].ex === 'US' ? 'US-Sitzung' : 'Sitzung'} vom ${dt(A[0].d)}: ${aa.length} ${aa.length === 1 ? 'Anomalie' : 'Anomalien'}`; const L = (aa.length ? aa : A.slice(0, 4)).slice(0, 30); setze('mdl', L.map(art).join('')); if ($('md').open) aktienHolen(L.map(key)); }
@@ -616,6 +616,38 @@ function pulsUi() { // Kasten „Bewegung“ in der Detailansicht, unter den Reg
   if (V) A.push(V.v == null ? 'Umsatz: noch keine Zahl.' : `Umsatz ${V.art === 'live' ? 'der letzten fertigen Viertelstunde' : 'dieser Viertelstunde'}: ${mal(V.v)} üblich.`); if (V?.sp && px) A.push(`Übliche Spanne ${V.kurz ? 'bis Börsenschluss' : 'der nächsten Stunde'}: ${nf(100 * V.sp, 1)} %, etwa ${usd(V.sp * px, s)}.${pulsAktiv(s) ? ' Nach einer Anomalie war sie im Test etwa doppelt so groß.' : ''}`);
   setz('pt', A.join(' ').replace(/ %/g, '\u00a0%'));
 }
+// ---------- Gründe für Kursbewegungen: Meldungen und Branchen aus gruende.json, dazu Quartalszahlen, Mitbewerber und Gesamtmarkt aus den Kursen der Seite ----------
+let GR = null; const grKey = s => GR?.s[s] ? s : exOf(s) === 'DE' && GR?.s[s + '.DE'] ? s + '.DE' : null;
+async function getGruende() { try { const r = await fetch(`${WEB ? '' : 'https://yarayan.github.io/Borsen-Scanner/'}gruende.json?${FILE?.t || Math.floor(Date.now() / 9e5)}`, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) { GR = j; marktUi(); pulsListe(); grundUi(); } } } catch {} }
+const tagVor = (d, ex) => { do d = tagPlus(d, -1); while (!Engine.dayEnd(d, ex)); return d; }, zeitAm = (d, min, ex) => { const t = Date.parse(d + 'T12:00Z') / 1e3, n = Engine.ny(t, ex); return t + (min - n.m) * 60; }; // Uhrzeit am Börsenort in Sekunden
+const grTag = q => { if (q.d) return q.d; let d = Engine.ny(Date.now() / 1e3, q.ex).d; const e = Engine.dayEnd(d, q.ex); if (!e || (q.vor && Engine.ny(Date.now() / 1e3, q.ex).m >= e)) do d = tagPlus(d, 1); while (!Engine.dayEnd(d, q.ex)); return d; };
+// q = Bewegung { r, ri, ex, d, vor, ix }. Ergebnis: [{ a: Art, sicher: Überschrift nennt die Bewegung selbst, t: Text, kurz, n: Meldung }], beste zuerst
+function gruendeFuer(s, q, nurMeldung) {
+  const ex = q.ex || exOf(s), k = grKey(s), e = k && GR.s[k], dir = Math.sign(q.r), D = grTag({ ...q, ex }), V = tagVor(D, ex), ab = zeitAm(V, Engine.dayEnd(V, ex) - 45, ex), bis = zeitAm(D, (Engine.dayEnd(D, ex) || 960) + 720, ex), L = [], za = QT?.s[s] ?? AK[s]?.z, klein = Math.abs(q.r) < .5;
+  if (klein) return L;
+  if (za?.[3] === D || za?.[3] === V) L.push({ a: 'zahlen', w: 9, t: `Quartalszahlen vom ${dt(za[3])}`, kurz: 'Quartalszahlen' }); else if (za?.[0] === D && za[1] && za[2] !== 'n') L.push({ a: 'zahlen', w: 9, t: 'Quartalszahlen heute', kurz: 'Quartalszahlen' });
+  const breit = n => n[5] === 'Branche' || n[5] === 'Gesamtmarkt', N = (e?.[3] || []).filter(n => n[0] >= ab && n[0] <= bis && (n[6] === dir || (n[6] === 0 && !breit(n)))).map(n => ({ n, p: n[7] + (n[6] === dir ? 2 : 0) })).sort((x, y) => y.p - x.p), da = new Set();
+  for (const { n } of N) { const g = n[5]; if (da.has(g) || (!g && da.size) || da.size > 1) continue; da.add(g); const de = n[4] ? n : N.find(x => x.n[4] && x.n[5] === g)?.n || n, sicher = n[6] === dir && !breit(n); L.push({ a: breit(n) ? 'umfeld' : 'meldung', w: sicher ? 8 : breit(n) ? 4 : 5, sicher, t: g === 'Branche' ? 'Meldung über die ganze Branche' : g === 'Gesamtmarkt' ? 'Meldung über den ganzen Markt' : g || 'Meldung zur Kursbewegung', kurz: breit(n) ? '' : g, n: de }); }
+  if (nurMeldung) return L.sort((x, y) => y.w - x.w);
+  const b = e?.[0] ?? -1, rel = q.r - (q.ri || 0); if (b >= 0) { const name = GR.b[b], ich = (MA?.s[k]?.[0] || nm(s) || s).toLowerCase().split(' ')[0], P = []; for (const x of [...ML.neu, ...ML.alt]) { const y = x.y || x.s; if (x.ex !== ex || y === k || grTag(x) !== D || GR.s[grKey(y)]?.[0] !== b) continue; const w = (x.name || nm(x.s) || x.s).toLowerCase().split(' ')[0]; if (w === ich || P.some(p => p.w === w)) continue; P.push({ w, x }); }
+    const M = P.filter(({ x }) => Math.sign(x.r) === dir && Math.sign(x.r - x.ri) === dir && Math.abs(x.r) >= Math.max(.7, .3 * Math.abs(q.r))).sort((x, y) => Math.abs(y.x.r) - Math.abs(x.x.r)); if (Math.sign(rel) === dir && M.length > 1 && M.length >= .7 * P.length) L.push({ a: 'branche', w: 6, t: `Auch andere Aktien der Branche ${dir > 0 ? 'steigen' : 'fallen'} (${name}): ${M.slice(0, 3).map(({ x }) => `${x.s} ${sg(x.r)} %`).join(', ')}`, kurz: `Branche ${name}` }); }
+  if (Math.sign(q.ri) === dir && Math.abs(q.ri) >= .6 && Math.abs(q.ri) >= .4 * Math.abs(q.r)) L.push({ a: 'markt', w: 4.5, t: `Der ganze Markt ${dir > 0 ? 'steigt' : 'fällt'}: ${q.ix} ${sg(q.ri)} %`, kurz: '' });
+  return L.sort((x, y) => y.w - x.w);
+}
+const grQuelle = n => { const h = new Date(n[0] * 1e3); return `${n[2]}, ${h.toDateString() === new Date().toDateString() ? '' : h.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ', '}${uhr(n[0])} Uhr`; }, grWort = x => x.sicher ? 'Grund laut Meldung' : x.a === 'branche' || x.a === 'markt' ? 'Umfeld' : 'Möglicher Grund';
+function grundZeile(s, q) { // kurze Fassung in den Anomalien
+  if (!GR) return ''; const L = gruendeFuer(s, q); if (!L.length) return `<p class="gr mut">${grKey(s) ? 'Grund: keine passende Meldung gefunden.' : 'Grund: noch nicht geprüft.'}</p>`;
+  return L.slice(0, L[0].a === 'meldung' && L[1]?.a === 'branche' ? 2 : 1).map(x => `<p class="gr"><b>${grWort(x)}:</b> ${esc(x.t)}.${x.n ? ` <span class="mut">„${esc(x.n[1])}“ (${esc(x.n[2])})</span>` : ''}</p>`).join('');
+}
+const grundKurz = (s, q) => { const x = GR && q ? gruendeFuer(s, q).find(x => x.kurz) : null; return x ? x.kurz : ''; };
+const grundText = (s, q) => { const g = grundKurz(s, { ex: exOf(s), ix: ixName(s), ...q, d: q.art ? undefined : q.d }); return g ? ` Möglicher Grund: ${g}.` : ''; };
+function grundUi() { // Detailansicht: kurze Zeile oben, alle Gründe unter der Bewegung
+  const s = S.sel, k = grKey(s), T = HLI[s] ? null : tagJetzt(s), el = $('wa'), oben = $('dg'); el.hidden = !GR || !!HLI[s]; if (el.hidden) { oben.hidden = true; return; } const L = T ? gruendeFuer(s, T) : [], alle = k ? GR.s[k][3] : [], da = new Set(L.map(x => x.n?.[3])), rest = alle.filter(n => !da.has(n[3])).sort((a, b) => b[0] - a[0]).slice(0, 3), ruhig = !T || T.n < .55;
+  const link = n => `<a href="${esc(n[3])}" target="_blank" rel="noopener noreferrer"${n[4] ? '' : ' lang="en" hreflang="en"'}>${esc(n[1])}</a><br><span class="mut">${esc(grQuelle(n))}${n[4] ? '' : ', auf Englisch'}</span>`;
+  setze('wal', L.length ? L.map(x => `<li><b>${grWort(x)}: ${esc(x.t)}</b>${x.n ? '<br>' + link(x.n) : ''}</li>`).join('').replace(/ %/g, '\u00a0%') : `<li>${!k ? 'Für diese Aktie werden noch keine Meldungen geprüft.' : ruhig ? 'Die Bewegung ist üblich, dafür braucht es keinen besonderen Grund.' : 'Kein Grund gefunden. Es gibt keine passende Meldung, und auch Branche und Gesamtmarkt erklären die Bewegung nicht.'}</li>`);
+  $('waw').hidden = !rest.length; setze('war', rest.map(n => `<li>${link(n)}</li>`).join('')); const x = L[0], t = ruhig ? '' : x ? `${grWort(x)}: ${x.t}` : T.n >= 1 && k ? 'Grund: keine passende Meldung gefunden' : ''; oben.hidden = !t; if (oben.textContent !== t) oben.textContent = t;
+}
+$('dg').addEventListener('click', () => $('wa').scrollIntoView({ block: 'start' }));
 let pulsMehr = false;
 function pulsListe() {
   const markt = S.pa !== 'm', L = pulsAlle(markt), heute = L.filter(e => new Date(e.t * 1e3).toDateString() === new Date().toDateString()).length, ab = L.length ? L[L.length - 1].t : 0;
@@ -625,7 +657,8 @@ function pulsListe() {
   const G = B.n >= A.n ? B : A, weit = G.n >= 30 && Math.abs(G.p - .5) > Math.sqrt(1 / G.n);
   $('pv').textContent = !G.n ? 'Sobald Hinweise eine und drei Stunden alt sind, steht hier, wie oft der Kurs in dieselbe Richtung weiterlief. 50 % wären Zufall.' : G.n < 30 ? '50 % wären Zufall. Für ein Urteil sind es noch zu wenige Hinweise.' : weit ? `50 % wären Zufall. Der Kurs lief hier auffallend ${G.p > .5 ? 'oft' : 'selten'} weiter. Ein Beweis ist das bei ${G.n} Fällen noch nicht.` : `50 % wären Zufall, und so ähnlich sieht es hier aus: Die Richtung lässt sich daraus nicht vorhersagen.`;
   const D = x => x === undefined ? 'läuft noch' : x === null ? 'ohne Wertung' : sg(x) + ' %', Z = e => { const d = new Date(e.t * 1e3).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }); return e.a === 'k' ? `${d}, ${uhr(e.t)} bis ${uhr(e.t + 900)} Uhr` : `${d}, ${uhr(e.t)} Uhr${e.a === 'v' ? ', außerbörslich' : ''}`; };
-  const art = e => `<article><div><button type="button" data-s="${esc(e.s)}"><b>${esc(e.s)}</b> <span class="mut">${esc(nm(e.s) || '')}</span></button></div><div class="ur"><b class="${e.z > 0 ? 'g' : 'r'}">${pfeil(e.z)} ${sg(e.r)} %</b></div><p>${Z(e)}. Gegen ${esc(e.ix || 'Index')} ${sg(e.rel)} %. ${e.a === 'v' ? 'Gemessen seit dem letzten Schluss.' : e.v == null ? 'Umsatz noch nicht bekannt.' : `Umsatz ${mal(e.v)} üblich${e.v < PL.v ? ', nicht bestätigt' : ''}.`}</p><p class="mut">${e.h1 === null && e.h3 === null ? 'Zu spät am Tag für eine Auswertung.' : `Danach${e.a === 'v' ? ' ab Eröffnung' : ''}: 1 Std. ${D(e.h1)}, 3 Std. ${D(e.h3)}`}</p></article>`;
+  const warum = e => { if (!GR || Date.now() / 1e3 - e.t > 5 * 86400 || HLI[e.s]) return ''; const x = gruendeFuer(e.s, { r: e.r, ex: exOf(e.s), d: Engine.ny(e.t, exOf(e.s)).d }, true).find(x => x.sicher || x.a === 'zahlen'); return x ? `<p class="gr"><b>${grWort(x)}:</b> ${esc(x.t)}.${x.n ? ` <span class="mut">„${esc(x.n[1])}“ (${esc(x.n[2])})</span>` : ''}</p>` : ''; };
+  const art = e => `<article><div><button type="button" data-s="${esc(e.s)}"><b>${esc(e.s)}</b> <span class="mut">${esc(nm(e.s) || '')}</span></button></div><div class="ur"><b class="${e.z > 0 ? 'g' : 'r'}">${pfeil(e.z)} ${sg(e.r)} %</b></div><p>${Z(e)}. Gegen ${esc(e.ix || 'Index')} ${sg(e.rel)} %. ${e.a === 'v' ? 'Gemessen seit dem letzten Schluss.' : e.v == null ? 'Umsatz noch nicht bekannt.' : `Umsatz ${mal(e.v)} üblich${e.v < PL.v ? ', nicht bestätigt' : ''}.`}</p>${warum(e)}<p class="mut">${e.h1 === null && e.h3 === null ? 'Zu spät am Tag für eine Auswertung.' : `Danach${e.a === 'v' ? ' ab Eröffnung' : ''}: 1 Std. ${D(e.h1)}, 3 Std. ${D(e.h3)}`}</p></article>`;
   setze('pl', L.length ? L.slice(0, pulsMehr ? 60 : 6).map(art).join('').replace(/ %/g, '\u00a0%') : '<p class="mut">Hier erscheinen plötzliche Bewegungen innerhalb einer Viertelstunde.</p>'); $('px').hidden = L.length <= 6; $('px').textContent = pulsMehr ? 'Weniger zeigen' : `Alle ${Math.min(60, L.length)} zeigen`;
 }
 async function pulsEigen() { // Werte ohne Zahlen aus dem Kursabruf: Vergleichswerte einmalig aus Hyperliquid-Kerzen, dann ohne Umsatz
@@ -659,7 +692,7 @@ if (S.fkey) { fhSag('Schlüssel gespeichert.'); fhAuf(); } setInterval(() => { i
 // ---------- Quartalszahlen: termine.json, einmal am Tag vom Server erneuert. [Datum, bestätigt, v = vor Handelsbeginn / n = nach Handelsschluss, letzter Termin] ----------
 let QT = null; const tagL = d => new Date(d + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 async function getTermine() { try { const r = await fetch((WEB ? '' : 'https://yarayan.github.io/Borsen-Scanner/') + 'termine.json', { cache: 'no-cache' }); if (!r.ok) return; const j = await r.json(); if (j?.v === 1 && j.s) { QT = j; dirty = true; } } catch {} }
-setInterval(() => { if (!document.hidden) getTermine(); }, 6 * 36e5);
+setInterval(() => { if (!document.hidden) getTermine(); }, 6 * 36e5); if (!WEB) { getGruende(); setInterval(() => { if (!document.hidden) getGruende(); }, 9e5); }
 function zahlen(s) {
   if (!QT || HLI[s]) return null; const G = AK[s]?.z, q = QT.s[s] ?? G, heute = Engine.ny(Date.now() / 1e3, exOf(s)).d, tage = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY), vor = q?.[3] ? tage(q[3], heute) : null, war = vor != null && vor >= 0 && vor <= 7 ? ` Die letzten Zahlen kamen am ${tagL(q[3])}, der Kurs kann noch darauf reagieren.` : '';
   if (!q?.[0]) return { warn: false, war, text: (q === G && G ? 'Quartalszahlen: in den nächsten zehn Tagen kein Termin bekannt.' : 'Quartalszahlen: kein Termin bekannt.') + war };

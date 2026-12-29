@@ -6,6 +6,7 @@
 // Aufruf: node kurse.mjs <Zieldatei> [Adresse der bisherigen Datei]
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { gruende } from './nachrichten.mjs';
 const [ziel, alt] = process.argv.slice(2), liste = JSON.parse(fs.readFileSync(new URL('aktien.json', import.meta.url), 'utf8'));
 const EX = { US: ['America/New_York', 570, 960], DE: ['Europe/Berlin', 540, 1050] };
 const ort = (sec, ex) => { const p = {}; for (const x of new Intl.DateTimeFormat('en-CA', { timeZone: EX[ex][0], year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(sec * 1e3))) p[x.type] = x.value; return { d: `${p.year}-${p.month}-${p.day}`, m: +p.hour * 60 + +p.minute }; };
@@ -58,6 +59,7 @@ const tageszeit = ([, art, t], ex) => { if (art === 'BMO') return 'v'; if (art =
 const kuerzel = new Map(liste.map(a => [a.s, a.yahoo])); // Kürzel der Seite -> Kürzel bei Yahoo, für die Termine unten
 const montag = d => { const t = new Date(d + 'T12:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); };
 const BRANCHE = { Technology: 'Technologie', 'Communication Services': 'Kommunikation und Medien', 'Consumer Cyclical': 'Konsum und Freizeit', 'Consumer Defensive': 'Täglicher Bedarf', Healthcare: 'Gesundheit', 'Financial Services': 'Finanzen', Industrials: 'Industrie', Energy: 'Energie', 'Basic Materials': 'Grundstoffe', 'Real Estate': 'Immobilien', Utilities: 'Versorger' };
+let fuerGruende = null; // Ergebnis der Marktübersicht für gruende.json
 // ---------- Auffälligkeiten (puls.json). Ein Fehler hier darf die Kursdatei oben nicht gefährden ----------
 try {
   const req = createRequire(import.meta.url), Engine = req('./quelle/engine.js'), Puls = req('./quelle/puls.js'), V = 1, jetzt = Math.floor(Date.now() / 1e3), zielP = ziel.replace(/kurse\.json$/, 'puls.json'); if (zielP === ziel) throw new Error('Zieldatei muss kurse.json heißen');
@@ -82,7 +84,7 @@ try {
   if (reihe >= 6) console.log('::warning::Yahoo antwortet gerade nicht, Auffälligkeiten bleiben zum Teil auf dem alten Stand.');
   for (const a of alle) if (puls.s[a.s]) kuerzel.set(a.s, a.y);
   puls.w = [tag, [...ohne]]; if (Object.keys(puls.s).length) { fs.writeFileSync(zielP, JSON.stringify(puls)); console.log(`puls.json: ${neu} neu, ${alte} übernommen, ${ohne.size} ohne passende Kurse, ${Object.values(puls.s).reduce((n, x) => n + x.e.length, 0)} Auffälligkeiten, ${Math.round(fs.statSync(zielP).size / 1024)} KB`); }
-  await markt(Engine, Puls, puls, roh15, da);
+  await markt(Engine, Puls, puls, roh15, da); await warum(puls, roh15);
 } catch (e) { console.log('::warning::Auffälligkeiten: ' + e.message); }
 // ---------- Stärkste Bewegungen im ganzen Markt (markt.json) ----------
 async function markt(Engine, Puls, puls, roh15, eigen) {
@@ -113,7 +115,21 @@ async function markt(Engine, Puls, puls, roh15, eigen) {
     plan.unshift(...liste.map(a => ({ s: a.s, y: a.yahoo, ex: a.boerse, nurLang: true })));
     try { aus.f = await details(plan, Object.fromEntries(Object.keys(ix).map(ex => [ex, ix[ex].d]))); } catch (e) { console.log('::warning::Detaildateien: ' + e.message); aus.f = []; }
     fs.writeFileSync(zielM, JSON.stringify(aus)); console.log(`markt.json: ${aus.n.US} US-Aktien und ${aus.n.DE} deutsche, ${offen.length} offen, ${Math.round(fs.statSync(zielM).size / 1024)} KB, ${Math.round((Date.now() - ende + 60000) / 1e3)} s`);
+    fuerGruende = { m: aus.s, ix };
   } catch (e) { console.log('::warning::Marktübersicht: ' + e.message); if (war) fs.writeFileSync(zielM, JSON.stringify(war)); }
+}
+// ---------- Gründe für Kursbewegungen (gruende.json), siehe nachrichten.mjs ----------
+async function warum(puls, roh15) {
+  const zielG = ziel.replace(/kurse\.json$/, 'gruende.json'); let war = null; if (alt) try { const a = await fetch(alt.replace(/kurse\.json$/, 'gruende.json'), { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); if (j.v === 1 && j.s) war = j; } } catch {}
+  try {
+    const m = fuerGruende?.m || {}, I = fuerGruende?.ix || {}, stark = x => !x ? null : Math.max(Math.abs(x[4]) / 2, Math.abs(x[4]) >= 1.5 && x[5] >= 3 ? 1 : 0), L = [], da = new Set();
+    const lauf = (s, p) => { const b = roh15.get(s)?.b; if (!b?.length || !p.tg?.[1] || !I[p.x]) return null; const d = ort(b.at(-1)[0], p.x).d, v = b.filter(x => ort(x[0], p.x).d < d).at(-1); return v ? Math.abs(100 * (Math.log(b.at(-1)[4] / v[4]) - Math.log(1 + I[p.x].r / 100)) / p.tg[1]) / 2 : null; }; // Tagesbewegung im Verhältnis zur Schwelle für Anomalien
+    const rein = x => { if (!da.has(x.y)) { da.add(x.y); L.push(x); } };
+    for (const a of liste) rein({ s: a.s, y: a.yahoo, name: a.name || a.s, eigen: true, z: stark(m[a.yahoo]) ?? (puls.s[a.s] ? lauf(a.s, puls.s[a.s]) : null) });
+    for (const [s, p] of Object.entries(puls.s)) if (p.a !== 'F') rein({ s, y: s, name: p.n || m[s]?.[0] || s, z: stark(m[s]) ?? lauf(s, p) });
+    for (const [s, x] of Object.entries(m)) rein({ s, y: s, name: x[0], z: stark(x) });
+    const { z, ...G } = await gruende(L, war); fs.writeFileSync(zielG, JSON.stringify(G)); console.log(`gruende.json: ${z.gefragt} von ${L.length} Aktien gefragt, ${z.mit} mit Meldungen, ${G.b.length} Branchen, ${z.fehler} Fehler, ${Math.round(fs.statSync(zielG).size / 1024)} KB, ${z.sek} s`);
+  } catch (e) { console.log('::warning::Gründe: ' + e.message); if (war) fs.writeFileSync(zielG, JSON.stringify(war)); }
 }
 
 // ---------- Dateien je Aktie für die Detailansicht ----------

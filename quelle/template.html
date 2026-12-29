@@ -77,6 +77,8 @@ svg text{font:13px "Red Hat Text",system-ui,sans-serif}
 .ask{display:flex;gap:8px;border-top:1px solid var(--line2);padding-top:16px}.ask input{flex:1}
 .note{font-size:14px;color:var(--mut2);margin-top:14px;max-width:95ch}
 #toast{position:fixed;right:16px;bottom:16px;max-width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;box-shadow:0 12px 40px rgba(0,0,0,.4);transform:translateY(40px);opacity:0;visibility:hidden;transition:transform .45s cubic-bezier(.2,1.2,.4,1),opacity .3s,visibility .45s;z-index:9}#toast.on{transform:none;opacity:1;visibility:visible}
+/* Gründe */
+.dg{border:0;background:none;padding:0;min-height:44px;text-align:left;font-weight:700;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}.gd{border-top:1px solid var(--line2);padding-top:16px}.gd ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:12px}.gd h4{font-size:15px;margin:16px 0 0}.gd li{font-size:15px;overflow-wrap:anywhere}.gd a{color:inherit;text-underline-offset:3px}.gd .mut{font-size:13px}.gd>.mut{margin:12px 0 0}.uo article .gr{margin-top:6px;overflow-wrap:anywhere}.uo article .gr b{font-size:15px}
 /* Zeiträume und Aktiendetails */
 .akn{border:0;background:none;padding:0 6px 0 0;min-height:44px;min-width:44px;margin:-10px 0;text-align:left}.akn b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 .zr{display:flex;width:100%;max-width:520px}.zr button{flex:1 1 0;min-width:0;padding:0}.fk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 18px;margin:10px 0 0}.fk dt{font-size:13px;color:var(--mut2)}.fk dd{margin:0;font-weight:700}.fk small{font-size:13px;font-weight:400;color:var(--mut2)}#fkn{font-size:13px;margin:10px 0 0}
@@ -139,7 +141,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   <div class="work">
     <div class="lw"><div class="lh"><b id="ln"></b><button type="button" id="rs" hidden>Zurücksetzen</button></div><div class="list" id="list" role="group" aria-label="Beobachtungsliste"></div></div>
     <div class="det" id="det">
-      <div class="dh"><div><h2 id="dn" style="font-size:22px"></h2><div class="big num"><span id="dp"></span> <span id="dc" class="mut" style="display:inline-block;font-size:18px;font-weight:700"></span></div><div class="cq" id="cq"></div></div>
+      <div class="dh"><div><h2 id="dn" style="font-size:22px"></h2><div class="big num"><span id="dp"></span> <span id="dc" class="mut" style="display:inline-block;font-size:18px;font-weight:700"></span></div><div class="cq" id="cq"></div><button type="button" class="dg" id="dg" hidden></button></div>
         <div class="bar" style="margin:0"><button class="btn" id="rm">Entfernen</button><button type="button" class="btn" id="zur" hidden>Zurück zu den Anomalien</button></div></div>
       <div class="tv" id="tv" hidden></div>
       <div class="seg zr" id="mode" role="group" aria-label="Zeitraum"><button type="button" data-v="1T" aria-label="1 Tag">1T</button><button type="button" data-v="1W" aria-label="1 Woche">1W</button><button type="button" data-v="1M" aria-label="1 Monat">1M</button><button type="button" data-v="3M" aria-label="3 Monate">3M</button><button type="button" data-v="6M" aria-label="6 Monate">6M</button><button type="button" data-v="1J" aria-label="1 Jahr">1J</button><button type="button" data-v="5J" aria-label="5 Jahre">5J</button></div>
@@ -152,6 +154,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
       <div class="plan" id="plan"></div>
       <div><button type="button" class="btn" id="gneu">Kauf ins Tagebuch eintragen</button></div>
       <div class="pu" id="pu" hidden><div class="pt"><b id="pb"></b><span id="pz"></span></div><div class="mv" id="mv1"><span></span><b class="num"></b><em class="wo"></em><div class="pm" role="img"><i></i></div></div><div class="mv" id="mv2"><span></span><b class="num"></b><em class="wo"></em><div class="pm" role="img"><i></i></div></div><div class="ps" aria-hidden="true"><span>schwächer als der Index</span><span>üblich</span><span>stärker</span></div><p id="pt"></p></div>
+      <div class="gd" id="wa" hidden><h3>Gründe für die Bewegung</h3><ul id="wal"></ul><div id="waw" hidden><h4>Weitere Meldungen der letzten Tage</h4><ul id="war"></ul></div><p class="mut">Meldungen von Yahoo Finance, etwa alle 15 Minuten geprüft und automatisch zugeordnet. Die Zuordnung kann falsch sein, lies im Zweifel die Meldung.</p></div>
       <div class="acct"><label>Konto in <span id="cu">$</span> <input class="field num" id="acct" inputmode="numeric"></label><label>Risiko pro Trade <select class="field" id="risk"><option value="0.3">0,3 % (Luk 2026)</option><option value="0.5">0,5 % (Luk 2025)</option><option value="1">1 % (Luks Ausnahme)</option></select></label></div>
       <div class="ask" id="ask"><input class="field" id="q" aria-label="Frage an Claude" placeholder="Was spricht hier gegen den Einstieg?"><button type="button" class="btn" id="askb">Claude fragen</button></div>
     </div>
