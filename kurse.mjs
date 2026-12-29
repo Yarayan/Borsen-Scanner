@@ -1,5 +1,6 @@
 // Holt verzögerte Kurse für Aktien, die es bei Hyperliquid nicht gibt, und schreibt sie als Datei neben die Seite.
 // Danach entsteht puls.json: übliche Bewegung, üblicher Umsatz und Auffälligkeiten der US-Aktien bei Hyperliquid und der Aktien aus aktien.json.
+// Einmal am Tag entsteht termine.json: nächster Termin für Quartalszahlen je Aktie.
 // Aufruf: node kurse.mjs <Zieldatei> [Adresse der bisherigen Datei]
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -36,6 +37,7 @@ for (const a of liste) try { aus.s[a.s] = await hole(a); ging++; console.log(a.s
 for (const k of new Set(['IWB', 'MDAX', ...liste.map(a => a.index)])) if (INDEX[k]) try { aus.i[k] = await index(k); console.log(k, 'ok, Stand', aus.i[k].at(-1)[0]); } catch (e) { console.log(`::warning::${k}: ${e.message}`); if (alti[k]) aus.i[k] = alti[k]; }
 if (Object.keys(aus.s).length) fs.writeFileSync(ziel, JSON.stringify(aus));
 
+const kuerzel = new Map(liste.map(a => [a.s, a.yahoo])); // Kürzel der Seite -> Kürzel bei Yahoo, für die Termine unten
 // ---------- Auffälligkeiten (puls.json). Ein Fehler hier darf die Kursdatei oben nicht gefährden ----------
 try {
   const req = createRequire(import.meta.url), Engine = req('./quelle/engine.js'), Puls = req('./quelle/puls.js'), V = 1, jetzt = Math.floor(Date.now() / 1e3), zielP = ziel.replace(/kurse\.json$/, 'puls.json'); if (zielP === ziel) throw new Error('Zieldatei muss kurse.json heißen');
@@ -58,5 +60,34 @@ try {
   };
   for (const a of eigen) await einer(a); const rest = alle.slice(eigen.length); await Promise.all([0, 1, 2].map(async () => { while (rest.length) { await einer(rest.shift()); await warte(60); } }));
   if (reihe >= 6) console.log('::warning::Yahoo antwortet gerade nicht, Auffälligkeiten bleiben zum Teil auf dem alten Stand.');
+  for (const a of alle) if (puls.s[a.s]) kuerzel.set(a.s, a.y);
   puls.w = [tag, [...ohne]]; if (Object.keys(puls.s).length) { fs.writeFileSync(zielP, JSON.stringify(puls)); console.log(`puls.json: ${neu} neu, ${alte} übernommen, ${ohne.size} ohne passende Kurse, ${Object.values(puls.s).reduce((n, x) => n + x.e.length, 0)} Auffälligkeiten, ${Math.round(fs.statSync(zielP).size / 1024)} KB`); }
 } catch (e) { console.log('::warning::Auffälligkeiten: ' + e.message); }
+
+// ---------- Quartalszahlen (termine.json): je Aktie [Datum, bestätigt 1/0, v = vor Handelsbeginn / n = nach Handelsschluss / '', letzter Termin] ----------
+// Der Kalender nennt künftige Termine erst, wenn sie feststehen. Sonst gilt der Termin vor einem Jahr plus 364 Tage als Schätzung.
+try {
+  const T = 864e5, jetzt = Date.now(), heute = new Date(jetzt).toISOString().slice(0, 10), zielT = ziel.replace(/kurse\.json$/, 'termine.json'); if (zielT === ziel) throw new Error('Zieldatei muss kurse.json heißen');
+  let war = null; if (alt) try { const a = await fetch(alt.replace(/kurse\.json$/, 'termine.json'), { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); if (j.v === 1 && j.s) war = j; } } catch {}
+  const fehlen = [...kuerzel.keys()].filter(s => !(war && s in war.s));
+  if (war?.d === heute && !fehlen.length) { fs.writeFileSync(zielT, JSON.stringify(war)); console.log('termine.json: von heute übernommen'); }
+  else {
+    const Y = [...new Set(kuerzel.values())], roh = {}, plan = []; let offen = 0;
+    for (let i = 0; i < Y.length; i += 50) { for (let k = 0; k < 14; k++) plan.push([-(k + 1) * 30, -k * 30, Y.slice(i, i + 50)]); for (let k = 0; k < 4; k++) plan.push([k * 30, (k + 1) * 30, Y.slice(i, i + 50)]); }
+    const holT = async ([a, b, y]) => { for (let i = 0; i < 3; i++) try {
+      const r = await fetch(`https://query${1 + i % 2}.finance.yahoo.com/ws/screeners/v1/finance/calendar-events?countPerDay=100&modules=earnings&startDate=${jetzt + a * T}&endDate=${jetzt + b * T}&tickersFilter=${encodeURIComponent(y.join())}`, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      // Datum am Börsenort: der Tag im Kalender ist nach New York gerechnet und liegt bei deutschen Aktien einen Tag zu früh
+      for (const tag of (await r.json()).finance.result.earnings || []) for (const x of tag.records) (roh[x.ticker] ??= new Map()).set(ort(x.startDateTime / 1e3, x.ticker.includes('.') ? 'DE' : 'US').d, [x.dateIsEstimate, x.startDateTimeType, x.startDateTime]); return; } catch { await warte(800 * (i + 1)); } offen++; };
+    await Promise.all([0, 1, 2].map(async () => { while (plan.length) await holT(plan.shift()); }));
+    if (offen > 3 || !Object.keys(roh).length) { if (war) fs.writeFileSync(zielT, JSON.stringify(war)); throw new Error(`${offen} Abfragen ohne Antwort${war ? ', alte Termine bleiben' : ''}`); }
+    const plus = (d, n) => new Date(Date.parse(d) + n * T).toISOString().slice(0, 10), aus = { v: 1, d: heute, s: {} }; let fest = 0, etwa = 0;
+    for (const [s, y] of kuerzel) {
+      const m = roh[y], ex = y.includes('.') ? 'DE' : 'US'; if (!m) { aus.s[s] = null; continue; } const A = [...m.keys()].sort(), vor = A.filter(d => d < heute), nach = A.filter(d => d >= heute), letzter = vor.at(-1) || '';
+      const wann = d => { const [, art, t] = m.get(d); if (art === 'BMO') return 'v'; if (art === 'AMC') return 'n'; if (art !== 'TAS') return ''; const z = ort(t / 1e3, ex).m; return z <= EX[ex][1] ? 'v' : z >= EX[ex][2] ? 'n' : ''; }; // TAS = Uhrzeit bekannt
+      if (nach.length) { aus.s[s] = [nach[0], m.get(nach[0])[0] ? 0 : 1, wann(nach[0]), letzter]; m.get(nach[0])[0] ? etwa++ : fest++; continue; }
+      const g = vor.map(d => plus(d, 364)).filter(d => d >= plus(letzter, 60) && d <= plus(letzter, 130) && d >= plus(heute, -10))[0] || plus(letzter, 91); // ohne Vorjahr: ein Quartal nach dem letzten Termin
+      aus.s[s] = g < plus(heute, -10) ? ['', 0, '', letzter] : [g, 0, wann(letzter), letzter]; if (aus.s[s][0]) etwa++;
+    }
+    fs.writeFileSync(zielT, JSON.stringify(aus)); console.log(`termine.json: ${fest} bestätigt, ${etwa} geschätzt, ${Object.values(aus.s).filter(x => !x?.[0]).length} ohne Termin`);
+  }
+} catch (e) { console.log('::warning::Termine: ' + e.message); }

@@ -6,13 +6,15 @@ Seite: https://yarayan.github.io/Borsen-Scanner/
 
 - `site/` ist die fertige Webseite.
 - `site/lang.bin` enthält die Kurse für den langen Rücktest seit Mai 2024 und 14 Zusatzaktien, `site/zufall.bin` die für 100 ausgeloste US-Aktien (Liste: `quelle/zufall.json`).
-- Das Übungsdepot liegt nur im Browser des Geräts, nicht in diesem Projekt.
+- Übungsdepot und Handelstagebuch liegen nur im Browser des Geräts, nicht in diesem Projekt.
+- AY-Regeln: Kauf nach einem Rücksetzer von drei üblichen Tagesspannen in einer Aktie über ihrem 200-Tage-Schnitt, sobald sie sich vom Tagestief löst. Verkauf beim ersten Tagesschluss über dem 5-Tage-Schnitt, spätestens am 5. Handelstag nach dem Kauf. Die Werte stehen in `quelle/app.js` unter `PROF.ay`, die Berechnung in `quelle/engine.js`.
 - Bei deutschen Aktien zeigt die Seite zusätzlich einen Live-Chart von TradingView mit Kursen der Börse gettex. Er ist nur zum Ansehen, Kriterien und Alarme nutzen ihn nicht. Beim Öffnen einer deutschen Aktie lädt der Browser dafür Inhalte von TradingView.
 - `quelle/` enthält den Quelltext, aus dem die Seite gebaut wird.
 - `aktien.json` nennt Aktien, die es bei Hyperliquid nicht gibt. Ihre Kurse holt `kurse.mjs` verzögert von Yahoo Finance. `boerse` ist `US` oder `DE` (Xetra). `index` ist der Vergleichsindex für die Zeile „Stärker als ihr Index“: `QQQ` (Nasdaq 100), `SPY` (S&P 500), `IWB` (Russell 1000), `MDAX` oder `DAX`.
 - Auffälligkeiten: `kurse.mjs` schreibt neben `kurse.json` auch `puls.json`. Darin steht für die US-Aktien bei Hyperliquid und die Aktien aus `aktien.json`, wie stark sie sich um diese Uhrzeit sonst gegen ihren Index bewegen, wie hoch der Umsatz üblich ist und welche Viertelstunden der letzten 60 Tage auffällig waren. Die Regel steht in `quelle/puls.js` und gilt gleichermaßen für die Seite und den Abruf. Live-Hinweise und ihre Auswertung liegen nur im Browser des Geräts.
+- Quartalszahlen: `kurse.mjs` schreibt einmal am Tag `termine.json` mit dem nächsten Termin je Aktie, aus dem Kalender von Yahoo Finance. Steht der Termin noch nicht fest, gilt der vom Vorjahr plus 364 Tage als Schätzung.
 - Schlüssel für Twelve Data und Finnhub gibt jeder selbst auf der Seite ein. Sie bleiben im Browser und gehören nie in dieses Projekt.
-- `.github/workflows/seite.yml` veröffentlicht die Seite und erneuert dabei die beiden Kursdateien.
+- `.github/workflows/seite.yml` veröffentlicht die Seite und erneuert dabei die Kursdateien und Termine.
 - `.github/workflows/takt.yml` (Taktgeber) stößt das zu Börsenzeiten etwa alle 15 Minuten an, weil GitHub geplante Starts oft auslässt. Mit Settings → Environments → `takt` → Wait timer `15` wartet er, ohne einen Rechner zu belegen, und läuft auch über Nacht und am Wochenende weiter. Ohne diese Einstellung endet er abends. Jeder Start von „Seite veröffentlichen“ weckt ihn wieder. Ausschalten: Actions → Taktgeber → ··· → Disable workflow.
 
 ## Einmalig einschalten
