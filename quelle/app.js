@@ -16,16 +16,17 @@ const BASE = {};
 for (const s in SNAP.s) { const x = SNAP.s[s], dd = x.dd.split(' ').map(d => `20${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`); BASE[s] = { d: dec(x.d).map((r, i) => [dd[i], ...r]), m: dec(x.m).map((r, i) => [times[i], ...r]) }; }
 for (const s in SNAP.e) { const x = SNAP.e[s], dd = x.dd.split(' ').map(d => `20${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`), tt = []; x.t.split(',').reduce((p, q) => { const t = p + q * 900; tt.push(t); return t; }, x.t0); BASE[s] = { d: dec(x.d, 1000).map((r, i) => [dd[i], ...r]), m: dec(x.m, 1000).map((r, i) => [tt[i], ...r]) }; }
 // ---------- Welcher Index gehört zu welcher Aktie ----------
-const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000', MDAX: 'MDAX', DAX: 'DAX' }, HLI = { QQQ: 'XYZ100', SPY: 'SP500' }; // die ersten beiden kommen live
+const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000', MDAX: 'MDAX', DAX: 'DAX', SDAX: 'SDAX', TECDAX: 'TecDAX' }, HLI = { QQQ: 'XYZ100', SPY: 'SP500' }; // die ersten beiden kommen live
 const NDX = new Set('AAPL ABNB ADBE ADI ADP ADSK AEP ALAB AMAT AMD AMGN AMZN ANT APP ARM ASML AVGO AXON BKNG BKR CCEP CDNS CEG CMCSA COST CPRT CRWD CSCO CSX CTAS DASH DDOG EXC FANG FAST FER FTNT GEHC GILD GM GOOG GOOGL HLT HON HONA IDXX INTC INTU ISRG KDP KLAC KMB LIN LITE LRCX MAR MDLN MDLZ MELI META MNST MPWR MRNA MRVL MSFT MSTR MU NBIS NFLX NVDA NXPI ORLY PANW PAYX PCAR PDD PEP PLTR PYPL QCOM REGN RKLB ROP ROST SBUX SHOP SNDK SNPS SPCX STX TER TMUS TRI TSLA TTWO TXN VRTX WDAY WDC WMT XEL'.split(' ')); // Stand 21.12.2026
 const R1K = new Set(['IONQ', 'AAOI', 'CRDO', 'CRWV']); // im Russell 1000, aber weder im Nasdaq 100 noch im S&P 500. Alle übrigen US-Aktien: S&P 500 als breiter Markt
-const idxOf = s => FILE?.s[s]?.ix || (exOf(s) === 'DE' ? 'MDAX' : R1K.has(s) ? 'IWB' : NDX.has(s) ? 'QQQ' : 'SPY');
+let heim = {}; // deutsche Aktie -> DAX, MDAX oder SDAX, aus der Marktdatei
+const idxOf = s => FILE?.s[s]?.ix || (exOf(s) === 'DE' ? (FILE?.i?.[heim[kz(s)]] ? heim[kz(s)] : 'MDAX') : R1K.has(s) ? 'IWB' : NDX.has(s) ? 'QQQ' : 'SPY');
 const IXS = {}; for (const k in SNAP.ix) { let p = 0; const dd = SNAP.ix[k].dd.split(' '); IXS[k] = SNAP.ix[k].c.split(',').map((v, i) => [`20${dd[i].slice(0, 2)}-${dd[i].slice(2, 4)}-${dd[i].slice(4)}`, (p += +v) / 100]); }
 const idxDays = k => HLI[k] ? calc(k)?.daily || BASE[k].d : FILE?.i?.[k] || IXS[k];
-const BTS = Object.keys(SNAP.s).filter(s => s !== 'QQQ'), MINE = ['IONQ', 'TUI1', 'NVDA', 'ANT'], STOCKS = [...MINE, ...BTS.filter(s => !MINE.includes(s))], endNy = Engine.ny(times[times.length - 1] + 900), asofDE = endNy.d.split('-').reverse().join('.') + (endNy.m < 960 ? `, ${endNy.m / 60 | 0}:${String(endNy.m % 60).padStart(2, 0)} Uhr New York` : '');
+const BTS = Object.keys(SNAP.s).filter(s => s !== 'QQQ'), MINE = ['IONQ', 'TUI1', 'NVDA', 'ANT'], STOCKS = [...MINE], endNy = Engine.ny(times[times.length - 1] + 900), asofDE = endNy.d.split('-').reverse().join('.') + (endNy.m < 960 ? `, ${endNy.m / 60 | 0}:${String(endNy.m % 60).padStart(2, 0)} Uhr New York` : '');
 
 // ---------- Zustand ----------
-const KEY = 'luk-scanner-1'; let S = { watch: STOCKS, mine: MINE, hide: false, side: 1, prof: 'ay', sel: 'NVDA', mode: '3M', acct: 10000, risk: 0.3, alarm: false, key: '' };
+const KEY = 'luk-scanner-1'; let S = { watch: STOCKS, mine: MINE, ixa: ['DAX'], ixs: 'k', side: 1, prof: 'ay', sel: 'NVDA', mode: '3M', acct: 10000, risk: 0.3, alarm: false, key: '' };
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
 let avail, FILE = null; // Kürzel, die Hyperliquid gerade führt
 function resolve(t) { // Kürzel oder Firmenname -> Kürzel
@@ -39,7 +40,9 @@ if (!(S.v >= 3)) { // gespeicherte Liste aus einer früheren Fassung: die vier W
   S.mine = [...new Set([...MINE, ...own])]; S.watch = [...new Set([...S.mine, ...S.watch])]; S.v = 3;
 }
 if (S.v < 4) { S.prof = 'ay'; S.v = 4; } // AY-Regeln sind jetzt voreingestellt; danach gilt wieder die eigene Wahl
-S.mine = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s)); const vis = () => S.hide ? S.watch.filter(s => S.mine.includes(s)) : S.watch;
+if (S.v < 5) { const own = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s)); S.watch = own.length ? own : [...MINE]; S.mine = [...S.watch]; S.v = 5; delete S.hide; } // statt der früheren Vorschläge stehen die Tabellen der deutschen Indizes unter den eigenen Aktien
+if (!Array.isArray(S.ixa)) S.ixa = ['DAX']; if (!['k', 'r', 'n'].includes(S.ixs)) S.ixs = 'k';
+S.mine = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s));
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { tief: 2.5, ixab: .3, dreh: .2, minAdr: 4, market: false, stopAdr: 3, part: 0, trail: 0, s5: true, days: 6, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'ay';
 const PN = { post: 'Luk-Regeln', luk: 'Strenger', ay: 'AY-Regeln' };
@@ -68,9 +71,9 @@ function calc(s) {
   }
   return x.c;
 }
-function market(d, de) { const F = de ? Engine.features(idxDays('MDAX').map(x => [x[0], x[1], x[1], x[1], x[1]])) : calc('QQQ')?.F; if (!F) return null; let r = null; for (const f of F) if (f.d < d) r = f; return r; }
+const mkF = {}; function market(d, k) { let F; if (k) { const T = idxDays(k); if (!T?.length) return null; if (mkF[k]?.T !== T) mkF[k] = { T, F: Engine.features(T.map(x => [x[0], x[1], x[1], x[1], x[1]])) }; F = mkF[k].F; } else F = calc('QQQ')?.F; if (!F) return null; let r = null; for (const f of F) if (f.d < d) r = f; return r; }
 // ---------- Der eigene Index im Tagesverlauf (AY-Regeln: Markt gibt nach) ----------
-const ixEx = k => k === 'MDAX' || k === 'DAX' ? 'DE' : 'US', ixG = {};
+const ixEx = k => /DAX$/.test(k) ? 'DE' : 'US', ixG = {};
 function ixGang(k) { // Nasdaq 100 und S&P 500 live, die übrigen aus der Kursdatei
   const h = HLI[k] && calc(k), key = h ? 'h' + st[k].ver : 'f' + (FILE?.t || 0); if (ixG[k]?.key === key) return ixG[k].f;
   const f = h ? Engine.gang(h.bars.map(b => [b[0] + 900, b[4]]), h.daily) : FILE?.j?.[k] ? Engine.gang(FILE.j[k].m, idxDays(k), ixEx(k)) : () => null; ixG[k] = { key, f }; return f;
@@ -84,7 +87,7 @@ function ixStand(k, d, live) { // Index gegen Vortag in %: während der Sitzung 
 }
 function judge(s, side = S.side) {
   const c = calc(s), x = st[s]; if (!c || !c.f || c.f.n < 21) return null;
-  const P = params(), now = sess(Date.now(), exOf(s)), live = now.open && c.last === now.d && x.src !== 'snap' && (x.src !== 'file' || Date.now() / 1e3 - x.at < 3000), px = live && x.px ? x.px : undefined, m = market(c.last, exOf(s) === 'DE'), rel = Engine.rel(c.daily, c.F.indexOf(c.f), idxDays(idxOf(s))), im = P.ixab ? ixStand(idxOf(s), c.last, live) : null, q = Engine.check(c.f, c.today, m, side, P, px, rel?.diff, im);
+  const P = params(), now = sess(Date.now(), exOf(s)), live = now.open && c.last === now.d && x.src !== 'snap' && (x.src !== 'file' || Date.now() / 1e3 - x.at < 3000), px = live && x.px ? x.px : undefined, m = market(c.last, exOf(s) === 'DE' && idxOf(s)), rel = Engine.rel(c.daily, c.F.indexOf(c.f), idxDays(idxOf(s))), im = P.ixab ? ixStand(idxOf(s), c.last, live) : null, q = Engine.check(c.f, c.today, m, side, P, px, rel?.diff, im);
   return { ...q, liveNow: live, day: c.last, m, P, rel, im, info: { rs: !!rel && side * rel.diff > 0, trend: side * (c.f.e9 - c.f.e21) > 0, adr: c.f.adr >= 5, market: m ? side * (m.e9 - m.e21) > 0 : null } };
 }
 // Kaufmarke der AY-Regeln: in der laufenden Sitzung die von heute, sonst schon die für die nächste. fJ = Merkmale des letzten abgeschlossenen Tages
@@ -93,7 +96,7 @@ function marke(s, side = S.side) { const f = fJ(s), px = pxOf(s); if (!f) return
 function explain(s, q) {
   const L = q.side > 0, f = q.f, up = L ? 'über' : 'unter', ext = L ? 'Tief' : 'Hoch', N = need(), wait = q.live && !(q.orLvl != null && calc(s).today.length > 1);
   const I = {
-    spanne: [q.c.spanne, 'Schwankt genug', `Tagesspanne im Schnitt ${nf(f.adr, 1)} %, nötig ab ${PROF.ay.minAdr} %`],
+    spanne: [q.c.spanne, 'Schwankt genug', `Tagesspanne im Schnitt ${nf(f.adr, Math.abs(f.adr - PROF.ay.minAdr) < .05 ? 2 : 1)} %, nötig ab ${PROF.ay.minAdr} %`],
     fall: [q.c.fall, L ? 'Ordentlich gefallen' : 'Kräftig gestiegen', q.lvl == null ? '' : `Marke ${usd(q.lvl)}: ${nf(PROF.ay.tief, 1)} Tagesspannen ${L ? 'unter dem 5-Tage-Hoch' : 'über dem 5-Tage-Tief'} ${usd(q.ref)}. Kurs ${usd(q.price)}`],
     index: [q.im == null ? undefined : q.c.index, L ? 'Markt gibt nach' : 'Markt steigt', q.im == null ? `Keine aktuellen Kurse für ${IXN[idxOf(s)]}` : `${IXN[idxOf(s)]} ${q.liveNow ? 'jetzt' : 'am ' + dt(q.day)} ${sg(q.im, 2)} % gegen den Vortag, nötig ${L ? '−' : '+'}${nf(PROF.ay.ixab, 2)} % oder ${L ? 'tiefer' : 'höher'}`],
     dreh: [q.c.fall && calc(s).today.length < 2 ? undefined : q.c.dreh, L ? 'Gegenbewegung beginnt' : 'Dreht wieder nach unten', !q.c.fall ? 'Erst prüfbar, wenn die Marke erreicht ist' : calc(s).today.length < 2 ? 'Erste Viertelstunde läuft noch' : `${L ? 'Tagestief' : 'Tageshoch'} ${usd(q.ext)}, nötig ${L ? 'ab' : 'unter'} ${usd(q.turn)}, Kurs ${usd(q.price)}`],
@@ -104,7 +107,7 @@ function explain(s, q) {
     stop: [q.c.stop, 'Stop nah genug', q.stop == null ? 'Noch kein Stop bestimmbar' : `${ext} ${usd(q.stop)}, Abstand ${nf(Math.max(0, q.width), 1)} %, erlaubt ${nf(q.maxW, 1)} %`],
     adr: [q.info.adr, 'Aktie bewegt sich genug', `Tagesspanne im Schnitt ${nf(f.adr, 1)} %, Richtwert ab 5 %`],
     rs: [q.info.rs, L ? 'Stärker als ihr Index' : 'Schwächer als ihr Index', q.rel ? `${q.rel.young ? `Seit ${dt(q.rel.from)}` : 'In 3 Monaten'} ${sg(100 * q.rel.own)} %, ${IXN[idxOf(s)]} ${sg(100 * q.rel.idx)} %${q.rel.young ? ', noch keine 3 Monate an der Börse' : ''}${q.rel.d < f.d ? `, Stand ${dt(q.rel.d)}` : ''}` : 'Zu wenig Kurshistorie für den Vergleich'],
-    market: [!!q.info.market, 'Markt zieht mit', q.m ? `${exOf(s) === 'DE' ? 'MDAX' : 'Nasdaq 100'}: EMA 9 ${q.m.e9 > q.m.e21 ? 'über' : 'unter'} EMA 21` : 'Keine Marktdaten']
+    market: [!!q.info.market, 'Markt zieht mit', q.m ? `${exOf(s) === 'DE' ? IXN[idxOf(s)] : 'Nasdaq 100'}: EMA 9 ${q.m.e9 > q.m.e21 ? 'über' : 'unter'} EMA 21` : 'Keine Marktdaten']
   };
   return [...N.map(k => [...I[k], I[k][0]]), ...Object.keys(I).filter(k => !N.includes(k) && (S.prof === 'ay' ? ['rs'] : ['adr', 'rs', 'market']).includes(k)).map(k => [null, I[k][1], I[k][2], I[k][0]])]; // erst was zählt, dann nur zur Information
 }
@@ -129,8 +132,8 @@ function rank() {
 }
 function sortList() {
   const [mine, rest] = rank(), foc = document.activeElement?.closest?.('#list .row')?.dataset.s; order = [...mine, ...rest];
-  $('list').innerHTML = mine.map(row).join('') + (rest.length ? `<div class="gh"><b>${rest.length} ${rest.length === 1 ? 'Vorschlag' : 'Vorschläge'}</b><button type="button" id="hs" aria-expanded="${!S.hide}">${S.hide ? 'Einblenden' : 'Ausblenden'}</button></div>` + (S.hide ? '' : rest.map(row).join('')) : '');
-  $('ln').textContent = 'Deine Aktien'; $('rs').hidden = S.watch.length === STOCKS.length && STOCKS.every(s => S.watch.includes(s)) && S.mine.join() === MINE.join(); $('cu').textContent = cur(S.sel); rows();
+  $('list').innerHTML = mine.map(row).join('') + rest.map(row).join('');
+  $('ln').textContent = 'Deine Aktien'; $('rs').hidden = S.watch.length === STOCKS.length && STOCKS.every(s => S.watch.includes(s)) && S.mine.join() === MINE.join(); $('cu').textContent = cur(S.sel); rows(); ixUi();
   if (foc) [...$('list').querySelectorAll('.row')].find(r => r.dataset.s === foc)?.focus({ preventScroll: true });
 }
 function rows() {
@@ -261,7 +264,7 @@ hover($('ch'), $('ct'), mx => { if (!scale || mx > scale.W - scale.R) return; co
 const fired = new Set(); let ac;
 const vorwarnung = q => S.prof === 'ay' && !!q?.liveNow && !q.signal && q.c.spanne && q.c.fall && q.c.index; // drei von vier: nur die Gegenbewegung fehlt noch
 function alarm() {
-  const V = []; let sig = false; for (const s of vis()) { const q = judge(s); if (!q || !q.liveNow) continue; const k = s + q.day + S.side + S.prof; if (fired.has(k)) continue;
+  const V = []; let sig = false; for (const s of S.watch) { const q = judge(s); if (!q || !q.liveNow) continue; const k = s + q.day + S.side + S.prof; if (fired.has(k)) continue;
     if (!q.signal) { if (vorwarnung(q) && !fired.has('v' + k)) { fired.add('v' + k); if (armed) V.push([s, `${s}: Vorwarnung. Marke ${usd(q.lvl, s)} erreicht, ${IXN[idxOf(s)]} ${sg(q.im, 2)} %. ${S.side > 0 ? 'Die Gegenbewegung' : 'Die Drehung nach unten'} fehlt noch, derzeit nötig ${S.side > 0 ? 'ab' : 'unter'} ${usd(q.turn, s)}${st[s].src === 'file' && !fhFrisch(st[s]) ? ` (Kurs von ${asof(s)} Uhr, verzögert)` : ''}.${zahlen(s)?.warn ? ` Achtung: ${zahlen(s).text}` : ''}`]); } continue; }
     fired.add(k); if (!armed) continue; sig = true;
     const t = `${s}: ${S.side > 0 ? 'Einstieg' : 'Leerverkauf'} ${usd(q.price, s)}, ${S.prof === 'ay' ? 'Notfall-' : ''}Stop ${usd(q.stop, s)}, ${S.prof === 'ay' ? `${S.side > 0 ? 'verkaufen beim ersten Tagesschluss über' : 'zurückkaufen beim ersten Tagesschluss unter'} dem 5-Tage-Schnitt, spätestens am 5. Handelstag danach` : `15 % ${S.side > 0 ? 'verkaufen' : 'zurückkaufen'} bei ${usd(q.target, s)}`}${zahlen(s)?.warn ? `. Achtung: ${zahlen(s).text}` : ''}`; toast(t); if (S.alarm) { beep(); notify(t); } }
@@ -359,7 +362,7 @@ function ui() {
   $('acct').value = nf(S.acct, 0); $('risk').value = String(S.risk); $('key').value = S.key; bell();
 }
 seg('side', () => S.side, v => { S.side = +v; save(); sortList(); detail(); marktUi(); }); seg('prof', () => S.prof, v => { S.prof = v; save(); sortList(); detail(); marktUi(); }); seg('mode', () => S.mode, v => { S.mode = v; save(); draw(true); });
-$('list').addEventListener('click', e => { if (e.target.id === 'hs') { S.hide = !S.hide; if (S.hide && !S.mine.includes(S.sel) && S.mine.length) S.sel = S.mine[0]; save(); sortList(); detail(true); return; } const b = e.target.closest('.row'); if (!b) return; S.sel = b.dataset.s; save(); rows(); head(); $('cu').textContent = cur(S.sel); detail(true);  if (innerWidth <= 900) $('det').scrollIntoView(); });
+$('list').addEventListener('click', e => { const b = e.target.closest('.row'); if (!b) return; vonIx = ''; S.sel = b.dataset.s; save(); rows(); head(); $('cu').textContent = cur(S.sel); detail(true);  if (innerWidth <= 900) $('det').scrollIntoView(); });
 const act = (inp, btn, fn) => { $(btn).addEventListener('click', fn); $(inp).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fn(); } }); }; // ohne <form>, weil Vorschauen Formulare sperren
 const say = t => { $('am').textContent = t; }, akn = s => `<button type="button" class="akn" data-ak="${esc(s)}"><b>${esc(s)}</b></button>`; // antippbare Aktie
 addEventListener('click', e => { const b = e.target.closest?.('[data-ak]'); if (b) zeigAktie(akKey(b.dataset.ak)); });
@@ -371,6 +374,7 @@ async function addStock() {
   if (!s) return say('Gib ein Börsenkürzel oder einen Namen ein, zum Beispiel AAPL oder Apple.');
   const show = t => { S.sel = s; save(); sortList(); detail(true); $('tick').value = ''; say(t); [...$('list').querySelectorAll('.row')].find(r => r.dataset.s === s)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   if (S.watch.includes(s)) { const neu = !S.mine.includes(s); if (neu) S.mine = [...S.mine, s]; return show(neu ? `${s} steht jetzt bei deinen Aktien.` : `${s} ist schon in deiner Liste.`); }
+  const de = !BASE[s] && !FILE?.s[s] && !avail?.has(cn(s)) && deutsche(s, raw); if (de) { $('tick').value = ''; say(`${MA.s[de][0]} steht ${heim[kz(de)] ? `in der ${IXN[heim[kz(de)]]}-Tabelle` : 'bei den deutschen Aktien'}.`); return zeigAktie(de, heim[kz(de)] || ''); }
   adding = true; $('addb').disabled = true; say(`Suche ${s} …`);
   try {
     if (!avail) try { avail = new Set(Object.keys(await hl({ type: 'allMids', dex: DEX }))); } catch {}
@@ -384,8 +388,8 @@ async function addStock() {
 act('tick', 'addb', addStock);
 $('hint').hidden = !(WEB && IOS && !APP && !S.hint); $('hx').addEventListener('click', () => { S.hint = 1; save(); $('hint').hidden = true; });
 try { if (WEB) navigator.serviceWorker?.register('sw.js').catch(() => {}); } catch {} // wirft in abgeschotteten Vorschauen
-$('rs').addEventListener('click', async () => { const neu = STOCKS.filter(s => !S.watch.includes(s)); S.watch = [...STOCKS]; S.mine = [...MINE]; S.hide = false; S.sel = 'NVDA'; neu.forEach(mk); save(); sortList(); detail(true); say('Die voreingestellte Liste ist wieder da.'); if (avail) for (const s of neu) { try { await load(s); sub(s); } catch {} dirty = true; } });
-$('rm').addEventListener('click', () => { if (gast(S.sel)) return inListe(S.sel, $('rm')); if (S.watch.length < 2) return toast('Eine Aktie muss in der Liste bleiben.'); const s = S.sel; S.watch = S.watch.filter(w => w !== s); S.mine = S.mine.filter(w => w !== s); S.sel = vis()[0] || S.watch[0]; save(); sortList(); detail(true); toast(s + ' entfernt. Über das Feld oben kannst du sie wieder hinzufügen.'); });
+$('rs').addEventListener('click', async () => { const neu = STOCKS.filter(s => !S.watch.includes(s)); S.watch = [...STOCKS]; S.mine = [...MINE]; vonIx = ''; S.sel = 'NVDA'; neu.forEach(mk); save(); sortList(); detail(true); say('Die voreingestellte Liste ist wieder da.'); if (avail) for (const s of neu) { try { await load(s); sub(s); } catch {} dirty = true; } });
+$('rm').addEventListener('click', () => { if (gast(S.sel)) return inListe(S.sel, $('rm')); if (S.watch.length < 2) return toast('Eine Aktie muss in der Liste bleiben.'); const s = S.sel; S.watch = S.watch.filter(w => w !== s); S.mine = S.mine.filter(w => w !== s); vonIx = ''; S.sel = S.watch[0]; save(); sortList(); detail(true); toast(s + ' entfernt. Über das Feld oben kannst du sie wieder hinzufügen.'); });
 function bell() { $('alarm').setAttribute('aria-pressed', S.alarm); $('alarm').textContent = S.alarm ? 'Alarm an' : 'Alarm aus'; }
 $('alarm').addEventListener('click', async () => { S.alarm = !S.alarm; save(); bell(); lock(); if (S.alarm) { beep(); let p = 'x'; try { p = await Notification.requestPermission(); } catch {} toast(p === 'granted' ? 'Alarm an: Ton und Mitteilung bei Signalen, Vorwarnungen und Anomalien, solange die Seite offen ist.' : IOS && !APP ? 'Alarm an: Ton und Hinweis, solange diese Seite sichtbar ist. Für Mitteilungen lege sie zuerst auf den Home-Bildschirm.' : 'Alarm an: Ton und Hinweis auf dieser Seite. Mitteilungen erlaubt dein Browser hier nicht.'); } });
 $('acct').addEventListener('change', e => { S.acct = Math.max(100, +e.target.value.replace(/[^\d]/g, '') || 10000); e.target.value = nf(S.acct, 0); save(); detail(); runBt(); }); $('risk').addEventListener('change', e => { S.risk = +e.target.value; save(); detail(); });
@@ -469,12 +473,12 @@ try { const j = JSON.parse(localStorage.getItem(PSK)); if (j?.v === 1 && Array.i
 function pulsSave() { const n = Date.now() / 1e3; PE = [...PE.filter(e => !e.m && n - e.t < 40 * 86400).slice(-300), ...PE.filter(e => e.m && n - e.t < 5 * 86400).slice(-150)]; try { localStorage.setItem(PSK, JSON.stringify({ v: 1, e: PE })); } catch {} }
 async function getPuls() { try { const r = await fetch('puls.json?' + FILE.t, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) { const neu = !!PU; PU = j; for (const s in j.s) if (j.s[s].n) NAMES[s] ??= j.s[s].n; dirty = true; pulsAbruf(neu); } } } catch {} }
 const SEH = new Set(); function pulsAbruf(melden) { // neue Auffälligkeiten aus dem Kursabruf melden, für Aktien ohne Livekurs der einzige Weg
-  const T = [], sicht = new Set(vis()); for (const s of S.watch) for (const e of PU.s[s]?.e || []) { const k = s + e[0]; if (SEH.has(k)) continue; SEH.add(k); if (melden && armed && sicht.has(s) && Date.now() / 1e3 - e[0] < 6300 && !PE.some(p => p.s === s && p.a === 's' && p.t >= e[0] && p.t <= e[0] + 1800)) T.push([`${s} ${pfeil(e[3])}`, `${s} auffällig: ${sg(e[1])} % zwischen ${uhr(e[0])} und ${uhr(e[0] + 900)} Uhr, Umsatz ${mal(e[4])} üblich.${grundText(s, { r: e[1], ri: 0, d: Engine.ny(e[0], exOf(s)).d })}`]); }
+  const T = [], sicht = new Set(S.watch); for (const s of S.watch) for (const e of PU.s[s]?.e || []) { const k = s + e[0]; if (SEH.has(k)) continue; SEH.add(k); if (melden && armed && sicht.has(s) && Date.now() / 1e3 - e[0] < 6300 && !PE.some(p => p.s === s && p.a === 's' && p.t >= e[0] && p.t <= e[0] + 1800)) T.push([`${s} ${pfeil(e[3])}`, `${s} auffällig: ${sg(e[1])} % zwischen ${uhr(e[0])} und ${uhr(e[0] + 900)} Uhr, Umsatz ${mal(e[4])} üblich.${grundText(s, { r: e[1], ri: 0, d: Engine.ny(e[0], exOf(s)).d })}`]); }
   pulsMeld(T);
 }
 const pprof = s => PU?.s[s] || st[s]?.pp || null, fhFrisch = x => !!x?.fh && Date.now() - x.fh.t < 120000;
 const pxLebt = s => { const x = st[s]; return !!x?.px && (fhFrisch(x) || (x.src === 'live' && Date.now() - lastTick < 30000)); };
-const ixName = s => IXN[pprof(s)?.ix || (exOf(s) === 'DE' ? 'MDAX' : 'QQQ')];
+const ixName = s => IXN[pprof(s)?.ix || (exOf(s) === 'DE' ? idxOf(s) : 'QQQ')];
 function letzterTag(ex) { const n = Engine.ny(Date.now() / 1e3, ex), e = Engine.dayEnd(n.d, ex), zu = e > 0 && n.m >= e; let d = n.d, w = n.d; const um = (d, k) => { const v = new Date(d + 'T12:00Z'); v.setUTCDate(v.getUTCDate() + k); return v.toISOString().slice(0, 10); };
   if (!zu) do d = um(d, -1); while (!Engine.dayEnd(d, ex)); if (zu || !e) do w = um(w, 1); while (!Engine.dayEnd(w, ex)); return { letzter: d, naechster: w, nach: zu }; } // letzter abgeschlossener und nächster (oder laufender) Handelstag
 function preisUm(s, t) { // Kurs zu einem früheren Zeitpunkt: gemerkter Livekurs, sonst aus der Viertelstunden-Kerze geschätzt
@@ -498,7 +502,7 @@ function pulsJetzt(s) { // was die Aktie gerade macht: live | außerbörslich | 
 const pfeil = z => z > 0 ? '▲' : '▼', mal = x => nf(x, x < 10 ? 1 : 0) + '-fach';
 function pulsMeld(L) { if (!L.length) return; const t = L.length < 3 ? L.map(x => x[1]).join(' ') : `${L.length} Aktien auffällig: ${L.map(x => x[0]).join(', ')}.`; toast(t); if (S.alarm) { beep(); notify(t); } }
 function pulsLauf() {
-  const now = Date.now() / 1e3, sicht = new Set(vis()), T = []; let neu = 0; pulsZeit = Date.now();
+  const now = Date.now() / 1e3, sicht = new Set(S.watch), T = []; let neu = 0; pulsZeit = Date.now();
   for (const s of new Set(['QQQ', ...S.watch])) { const x = st[s]; if (x?.fh && !fhFrisch(x) && x.src === 'file' && x.px != null) { x.px = null; dirty = true; } if (pxLebt(s)) { const h = PH[s] ??= []; h.push([now, x.px]); while (h[0][0] < now - 1000) h.shift(); } else delete PH[s]; }
   if (armed && !filling && !booting) for (const s of S.watch) {
     const q = pulsJetzt(s); if (!q || q.art === 'kerze' || Math.abs(q.z) < PL.live) { ZA[s] = 0; continue; } ZA[s] = (ZA[s] || 0) + 1; if (ZA[s] < 2) continue; // erst wenn zwei Prüfungen nacheinander dasselbe zeigen
@@ -533,7 +537,7 @@ const uhr = t => new Date(t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit'
 const TG = { z: 2, zv: 1.5, v: 3, r: { US: 3, DE: 2 } }, WO = n => n < .55 ? ['üblich', 'w0'] : n < 1 ? ['mehr als üblich', 'w1'] : ['Anomalie', 'w2'];
 let MA = null, MS = null, MQ = [], mqT = 0, ML = { neu: [], alt: [] }, marktMehr = false; const PM = {}, ZM = {}, MT = {}; const einmal = (s, g, now) => { const k = s + g, alt = MT[k]; if (alt && now - alt < PL.ruhe) return false; MT[k] = now; return true; }; // dieselbe Aktie in dieselbe Richtung höchstens einmal je Stunde melden
  // MA = markt.json, PM = Kurse der letzten Minuten für Aktien außerhalb der Liste
-async function getMarkt() { try { const r = await fetch('markt.json?' + FILE.t, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) MA = j; } } catch {} ML = marktListe(); marktUi(); }
+async function getMarkt() { try { const r = await fetch('markt.json?' + FILE.t, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) { MA = j; heim = {}; for (const k of ['DAX', 'MDAX', 'SDAX']) for (const s of ixAlle(k)) heim[s] ??= k; } } } catch {} ML = marktListe(); marktUi(); }
 const staerke = q => { const z = Math.abs(q.z), r = Math.abs(q.r), an = q.vor ? Math.abs(q.r - q.ri) >= PL.vorMin && z >= PL.vorSd : r >= TG.r[q.ex] && (z >= TG.z || (z >= TG.zv && q.v >= TG.v)); return an ? Math.max(1, z / TG.z) : Math.min(.99, z / TG.z); };
 const tagUmsatz = (p, d) => { if (p?.qd !== d) return null; let a = 0, b = 0; p.q.forEach((q, k) => { if (q != null && p.mv[k]) { a += q * p.mv[k]; b += p.mv[k]; } }); return b ? a / b : null; }; // bisheriger Tagesumsatz im Verhältnis zum üblichen
 function qqqBasis() { const T = letzterTag('US'), f = pxLebt('QQQ') && calc('QQQ')?.F.find(f => f.d === T.letzter); return f ? { T, ri: 100 * (st.QQQ.px / f.c - 1), offen: sess().open } : null; }
@@ -542,11 +546,11 @@ function tagLive(s, B = qqqBasis()) { // Bewegung seit dem letzten Schluss mit L
   const [c, td, adr, h5] = p.tg, q = { s, ex: 'US', live: 1, vor: !B.offen, px, r: 100 * (px / c - 1), ri: B.ri, ix: 'Nasdaq 100', adr, h5, v: B.offen ? tagUmsatz(p, B.T.naechster) : null }; q.z = 100 * (Math.log(px / c) - Math.log(1 + B.ri / 100)) / td; q.n = staerke(q); return q;
 }
 function tagJetzt(s) { // dasselbe für eine Aktie der Liste, ohne Livekurs aus dem letzten Stand der Kursdatei
-  const L = tagLive(s); if (L) return L; if (gast(s) && MA?.s[s]) return ausMarkt(s); const c = calc(s), x = st[s], r = chg(s), ex = exOf(s), k = ex === 'DE' ? 'MDAX' : 'QQQ', I = idxDays(k); if (!c?.last || r == null || !I?.length) return null;
+  const L = tagLive(s); if (L) return L; if (gast(s) && MA?.s[s]) return ausMarkt(s); const c = calc(s), x = st[s], r = chg(s), ex = exOf(s), k = ex === 'DE' ? idxOf(s) : 'QQQ', I = idxDays(k); if (!c?.last || r == null || !I?.length) return null;
   const ri = (x.src === 'file' ? ixGang(k)(c.last, x.at) : null) ?? ixStand(k, c.last, false), p = pprof(s), sd = Puls.tagsd(c.daily.filter(b => b[0] < c.last), new Map(I.map(b => [b[0], b[b.length - 1]]))), td = p?.tg?.[1] ?? (sd ? 100 * sd : null); if (ri == null || !td) return null;
   const q = { s, ex, d: c.last, at: x.at, px: pxOf(s), r, ri, ix: IXN[k], v: tagUmsatz(p, c.last), adr: c.f?.adr, h5: c.f?.hi5 }; q.z = 100 * (Math.log(1 + r / 100) - Math.log(1 + ri / 100)) / td; q.n = staerke(q); return q;
 }
-function ausMarkt(y) { const [n, ex, px, r, z, v, at, adr, h5] = MA.s[y], I = MA.ix[ex], q = { s: kz(y), y, name: n, ex, d: I[1], at, px, r, ri: I[2], ix: IXN[I[0]], z, v, adr, h5 }; q.n = staerke(q); return q; }
+function ausMarkt(y) { const [n, ex, px, r, z, v, at, adr, h5] = MA.s[y], I = (ex === 'DE' && MA.ix[heim[kz(y)]]) || MA.ix[ex], q = { s: kz(y), y, name: n, ex, d: I[1], at, px, r, ri: I[2], ix: IXN[I[0]], z, v, adr, h5 }; q.n = staerke(q); return q; }
 function marktListe() { // neu = heutiger Handelstag oder live, alt = letzte Sitzung einer Börse, die heute noch nicht offen war
   const neu = [], alt = [], da = new Set(), B = qqqBasis(), heute = { US: Engine.ny(Date.now() / 1e3).d, DE: Engine.ny(Date.now() / 1e3, 'DE').d }, rein = q => (q.live || q.d === heute[q.ex] ? neu : alt).push(q);
   for (const s in PU?.s || {}) if (PU.s[s].a !== 'F') { const q = tagLive(s, B) || (S.watch.includes(s) ? tagJetzt(s) : null); if (q) { rein(q); da.add(s); } }
@@ -564,15 +568,47 @@ async function aktieHolen(s) {
   } catch { a.fehlt = !st[s]?.d.length; } finally { a.t = t; a.lauf = null; } })();
 }
 async function aktienHolen(L) { L = L.filter(s => !(AK[s]?.t === (MA?.t || 0)) && !AK[s]?.lauf && !S.watch.includes(s)); if (!L.length || !MA) return; const q = [...L]; await Promise.all([0, 1, 2, 3].map(async () => { while (q.length) await aktieHolen(q.shift()); })); marktUi(); }
-async function zeigAktie(s) { // Detailansicht öffnen, auch für Aktien außerhalb der Liste
+async function zeigAktie(s, von = '') { // Detailansicht öffnen, auch für Aktien außerhalb der Liste. von = Indextabelle, aus der sie angetippt wurde
+  vonIx = von;
   if (!S.watch.includes(s)) { AK[s] ??= {}; st[s] ??= { d: [], m: new Map(), px: null, src: 'load', ver: 0 }; NAMES[s] ??= MA?.s[s]?.[0]; }
   S.sel = s; save(); rows(); head(); $('cu').textContent = cur(s); detail(true); $('det').scrollIntoView(); if (!gast(s)) return;
   await aktieHolen(s); if (S.sel !== s) return; if (AK[s].fehlt && !hlOk(s)) st[s].err = 'Für diese Aktie gibt es gerade keine Kerzen'; detail(true);
   if (hlOk(s) && st[s].src !== 'live') { try { await load(s); sub(s); } catch {} if (S.sel === s) detail(); } // mit Livekursen auch die Kerzen live
 }
+// ---------- Tabellen der deutschen Indizes: Kurse aus markt.json, Regeln aus den Kerzen je Aktie, geladen nur für offene Tabellen ----------
+const IXT = ['DAX', 'MDAX', 'SDAX', 'TECDAX'], ixO = {}; let vonIx = ''; // ixO = Reihenfolge je Tabelle, vonIx = Tabelle, aus der die gezeigte Aktie stammt
+const ixAlle = k => (MA?.x?.[k] || '').split(' ').filter(Boolean), ixKey = s => S.watch.includes(s) && exOf(s) === 'DE' ? s : s + '.DE'; // eigene Aktien unter ihrem Kürzel der Liste
+const deutsche = (s, t) => { const n = t.trim().toLowerCase(), D = Object.keys(MA?.s || {}).filter(y => MA.s[y][1] === 'DE'); return MA?.s[s] ? (MA.s[s][1] === 'DE' ? s : '') : MA?.s[s + '.DE'] ? s + '.DE' : n.length > 2 ? D.find(y => MA.s[y][0].toLowerCase() === n) || D.find(y => MA.s[y][0].toLowerCase().startsWith(n)) || D.find(y => MA.s[y][0].toLowerCase().includes(' ' + n)) || '' : ''; }; // Kürzel oder Name -> deutsche Aktie der Marktdatei
+const ixRegel = k => st[k]?.d.length || st[k]?.m.size ? judge(k) : null;
+function ixOrdnung(k, jetzt) { // erfüllte Regeln, Tagesänderung oder Name. Neu sortiert wird nur bei neuen Daten und nicht unter dem Finger
+  const L = ixAlle(k), da = L.every(s => ixKey(s) === s || AK[ixKey(s)]?.t === MA.t), g = [S.ixs, MA.t, S.prof, S.side, da, L.length].join(); if (ixO[k]?.g === g || (!jetzt && ixO[k] && Date.now() - hand < 2500 && ixO[k].L.length === L.length)) return ixO[k].L;
+  const W = Object.fromEntries(L.map(s => { const y = ixKey(s), q = S.ixs === 'k' ? ixRegel(y) : null, r = y === s ? chg(s) : MA.s[y]?.[3]; return [s, [q ? (q.signal ? 100 : 0) + cnt(q) : -1, r ?? -999, (MA.s[s + '.DE']?.[0] || s).toLowerCase()]]; })), N = (a, b) => W[a][2].localeCompare(W[b][2], 'de');
+  L.sort(S.ixs === 'n' ? N : S.ixs === 'r' ? (a, b) => W[b][1] - W[a][1] || N(a, b) : (a, b) => W[b][0] - W[a][0] || N(a, b)); ixO[k] = { g, L }; return L;
+}
+function ixZeile(s) {
+  const y = ixKey(s), m = MA.s[s + '.DE'], eig = y === s, px = eig ? pxOf(s) : m?.[2], r = eig ? chg(s) : m?.[3], q = ixRegel(y), K = need(), a = m ? staerke(ausMarkt(s + '.DE')) : 0, n = m?.[0] || nm(s) || s;
+  return `<tr data-y="${esc(s)}"${S.sel === y ? ' aria-current="true"' : ''}><td><button type="button">${esc(n)}</button><small>${esc(s)}${a >= 1 ? ` <span class="pz${m[4] > 0 ? ' g' : ''}">${pfeil(m[4])} Anomalie</span>` : ''}${eig ? ' deine Aktie' : ''}</small></td><td>${px ? nf(px) : '–'}</td><td class="${r > 0 ? 'g' : r < 0 ? 'r' : ''}">${r == null ? '–' : sg(r) + '\u00a0%'}</td><td>${q ? (q.signal ? `<b class="chip sig">${q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)}</b>` : `${cnt(q)} von ${K.length}`) : AK[y] && AK[y].t === MA.t ? '–' : '…'}</td></tr>`;
+}
+function ixUi(jetzt) {
+  const el = $('ixt'); if (!MA?.x) { setze('ixt', `<p class="mut">${WEB ? 'Die Tabellen für DAX, MDAX, SDAX und TecDAX laden noch.' : 'Die Tabellen für DAX, MDAX, SDAX und TecDAX zeigt nur die Webseite.'}</p>`); return; }
+  if (el.dataset.h !== 'x') { el.dataset.h = 'x'; el.innerHTML = IXT.map(k => `<section data-i="${k}"><h3><button type="button" class="ixk" aria-expanded="false" aria-controls="ix${k}"><b>${IXN[k]}</b><span class="mut"></span><span class="num"></span></button></h3><table id="ix${k}" aria-label="Aktien im ${IXN[k]}" hidden><thead><tr><th><button type="button" data-o="n">Aktie</button></th><th>Kurs</th><th><button type="button" data-o="r"></button></th><th><button type="button" data-o="k">Regeln</button></th></tr></thead><tbody></tbody></table></section>`).join('') + '<p class="mut" id="ixf"></p>'; }
+  const D = MA.ix.DE, heute = D?.[1] === Engine.ny(Date.now() / 1e3, 'DE').d, tag = heute ? 'Heute' : dt(D?.[1] || ''), soll = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+  for (const sec of el.querySelectorAll('section')) {
+    const k = sec.dataset.i, L = ixAlle(k), I = MA.ix[k] || (k === 'MDAX' ? D : null), auf = S.ixa.includes(k), b = sec.querySelector('.ixk'), T = sec.querySelector('table'), B = T.tBodies[0];
+    soll(b.children[1], `${L.length} Aktien`); soll(b.children[2], I ? `${I[4] ? nf(I[4], 0) + ' ' : ''}${sg(I[2])}\u00a0%` : ''); b.setAttribute('aria-expanded', auf); T.hidden = !auf; if (!auf) continue;
+    for (const h of T.querySelectorAll('[data-o]')) { if (h.dataset.o === 'r') soll(h, tag); h.closest('th').setAttribute('aria-sort', h.dataset.o !== S.ixs ? 'none' : h.dataset.o === 'n' ? 'ascending' : 'descending'); }
+    const h = ixOrdnung(k, jetzt).map(ixZeile).join(''); if (B.dataset.h !== h) { const foc = B.contains(document.activeElement) ? document.activeElement.closest('tr').dataset.y : ''; B.innerHTML = h; B.dataset.h = h; if (foc) B.querySelector(`tr[data-y="${foc}"] button`)?.focus({ preventScroll: true }); }
+    aktienHolen(L.map(ixKey).filter(y => y.endsWith('.DE')));
+  }
+  soll($('ixf'), `Kurse von Xetra, etwa 15 bis 30 Minuten verzögert${D ? `, Stand ${heute ? '' : dt(D[1]) + ', '}${uhr(D[3])} Uhr` : ''}. Zusammensetzung der Indizes vom ${(MA.xs || '').split('-').reverse().join('.')}. Die TecDAX-Aktien stehen meist auch in einer der anderen Tabellen.`);
+}
+function ixZurueck() { const k = vonIx, s = kz(S.sel); if (!S.ixa.includes(k)) { S.ixa = [...S.ixa, k]; save(); } ixUi(); const b = $('ix' + k)?.querySelector(`tr[data-y="${s}"] button`); if (!b) return $('ixt').scrollIntoView(); b.closest('tr').scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); }
+$('ixt').addEventListener('click', e => { const sec = e.target.closest('section'); if (!sec) return; const k = sec.dataset.i, o = e.target.closest('[data-o]'), r = e.target.closest('tbody tr');
+  if (e.target.closest('.ixk')) { S.ixa = S.ixa.includes(k) ? S.ixa.filter(x => x !== k) : [...S.ixa, k]; save(); ixUi(true); } else if (o) { S.ixs = o.dataset.o; save(); ixUi(true); } else if (r) zeigAktie(ixKey(r.dataset.y), k); });
+{ const h = $('hoch'); let an = 0; const zeig = () => { an = 0; h.hidden = scrollY < 500; }; addEventListener('scroll', () => { an ||= requestAnimationFrame(zeig); }, { passive: true }); h.addEventListener('click', () => { scrollTo({ top: 0 }); $('scanner').focus({ preventScroll: true }); }); }
 const kannRein = s => exOf(s) === 'DE' ? FILE?.s[kz(s)]?.x === 'DE' : !!(avail?.has(cn(s)) ? hlOk(s) : S.key || FILE?.s[s]); // lässt sich die Aktie dauerhaft übernehmen?
 async function inListe(s, b) { const k = kz(s); b.disabled = true; $('tick').value = k; await addStock(); b.disabled = false; if (!S.watch.includes(k)) { toast($('am').textContent); return zeigAktie(s); } marktLauf(Date.now() / 1e3); $('det').scrollIntoView(); }
-function detKnopf(s) { const g = gast(s), t = g ? 'In meine Liste' : 'Entfernen'; if ($('rm').textContent !== t) $('rm').textContent = t; $('rm').hidden = g && !kannRein(s); $('zur').hidden = !g; }
+function detKnopf(s) { const g = gast(s), t = g ? 'In meine Liste' : 'Entfernen'; if ($('rm').textContent !== t) $('rm').textContent = t; $('rm').hidden = g && !kannRein(s); $('zur').hidden = !g && !vonIx; const z = vonIx ? `Zurück zur ${IXN[vonIx]}-Tabelle` : 'Zurück zu den Anomalien'; if ($('zur').textContent !== z) $('zur').textContent = z; }
 function regelStand(s) { // „2 von 4“ für die oben gewählten Regeln und Richtung
   const q = st[s]?.d.length || st[s]?.m.size ? judge(s) : null, N = PN[S.prof] + (S.side > 0 ? '' : ', Leerverkauf'); if (!q) return `<p class="rg mut">${N}: ${AK[s]?.fehlt || (AK[s] && AK[s].t === MA?.t) ? 'nicht prüfbar, Kerzen fehlen' : 'wird geprüft …'}</p>`;
   const z = sess(Date.now(), exOf(s)), K = need(), E = explain(s, q), miss = E.filter(e => e[0] === false).map(e => e[1]), za = zahlen(s), zt = za && (za.warn || za.war) ? za.text.replace(/^Quartalszahlen: kein Termin bekannt\. |^Quartalszahlen: in den nächsten zehn Tagen kein Termin bekannt\. /, '') : '';
@@ -601,7 +637,7 @@ function marktUi() {
   const ruhig = !an, t = !N.length ? '' : `${N.length === 1 ? `Nur eine Aktie mit heutigen Kursen, sie bewegt sich ${an ? 'ungewöhnlich stark' : 'nicht ungewöhnlich stark'}.` : an ? `${an} von ${N.length} Aktien ${an === 1 ? 'bewegt' : 'bewegen'} sich heute ungewöhnlich stark.` : `Keine der ${N.length} Aktien bewegt sich heute ungewöhnlich stark.`} Geprüft um ${new Date(pulsZeit || z).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`; if ($('mst').textContent !== t) $('mst').textContent = t;
   $('md').hidden = !A.length; const aa = A.filter(q => q.n >= 1); if (A.length) { $('mds').textContent = `Letzte ${A[0].ex === 'US' ? 'US-Sitzung' : 'Sitzung'} vom ${dt(A[0].d)}: ${aa.length} ${aa.length === 1 ? 'Anomalie' : 'Anomalien'}`; const L = (aa.length ? aa : A.slice(0, 4)).slice(0, 30); setze('mdl', L.map(art).join('')); if ($('md').open) aktienHolen(L.map(key)); }
   aktienHolen(N.slice(0, zeigen).map(key));
-  const top = ML.neu.filter(q => q.n >= 1), alt = ML.alt.filter(q => q.n >= 1), J = $('mj'), jt = !ML.neu.length ? '' : top.length ? `${top.length} ${top.length === 1 ? 'Anomalie' : 'Anomalien'} im Markt: ${top.slice(0, 3).map(q => `${q.s} ${sg(q.r, 0)}\u00a0%`).join(', ')}${top.length > 3 ? ' …' : ''}` : `Gerade keine Anomalie im Markt${alt.length ? `, in der letzten US-Sitzung ${alt.length}` : ''}`; J.hidden = !jt; if (J.firstElementChild.textContent !== jt) J.firstElementChild.textContent = jt;
+  const top = ML.neu.filter(q => q.n >= 1), alt = ML.alt.filter(q => q.n >= 1), J = $('mj'), jt = !ML.neu.length ? '' : top.length ? `${top.length} ${top.length === 1 ? 'Anomalie' : 'Anomalien'} im Markt: ${top.slice(0, 3).map(q => `${q.s} ${sg(q.r, 0)}\u00a0%`).join(', ')}${top.length > 3 ? ' …' : ''}` : `Gerade keine Anomalie im Markt${alt.length ? `, in der letzten US-Sitzung ${alt.length}` : ''}`; J.hidden = !jt; if (J.firstElementChild.textContent !== jt) J.firstElementChild.textContent = jt; ixUi();
 }
 function pulsUi() { // Kasten „Bewegung“ in der Detailansicht, unter den Regeln
   const s = S.sel, q = pulsJetzt(s), T = tagJetzt(s), el = $('pu'); el.hidden = !q && !T; if (el.hidden) return; const setz = (i, t) => { if ($(i).textContent !== t) $(i).textContent = t; }, V = q && q.art !== 'vor' && !(q.art === 'kerze' && T && Engine.ny(q.t, exOf(s)).d !== (T.d || Engine.ny(Date.now() / 1e3, exOf(s)).d)) ? q : null, I = ixName(s), ex = exOf(s), heute = Engine.ny(Date.now() / 1e3, ex).d;
@@ -678,8 +714,8 @@ function verlauf(s, q, D, ex) { // Wann am Tag entstand die Bewegung? Aus den Vi
 }
 const tagMeldung = (L, d, ex, dir) => L.filter(n => n && n[5] !== 'Branche' && n[5] !== 'Gesamtmarkt' && n[6] !== -dir && n[0] >= zeitAm(tagVor(d, ex), Engine.dayEnd(tagVor(d, ex), ex) - 45, ex) && n[0] <= zeitAm(d, Engine.dayEnd(d, ex) || 960, ex)).sort((a, b) => b[7] - a[7])[0]; // Meldung, die zu einem Handelstag passt
 function rueckblick(s, q, M, oben) { // die letzten Wochen aus den Tageskursen: Verlauf und stärkster Tag, möglichst mit Meldung dazu
-  const ex = q.ex || exOf(s), D = calc(s)?.daily?.filter(b => b[b.length - 1] > 0), n = D?.length, px = pxOf(s) || q.px; if (!(n > 21) || !px) return []; const c = i => D[i][D[i].length - 1], A = [], I = idxDays(ex === 'DE' ? 'MDAX' : 'QQQ'), G = t => 100 * (px / c(n - 1 - t) - 1), ig = t => { const i = I?.findIndex(b => b[0] === D[n - 1 - t][0]); return i >= 0 && I.at(-1)[0] >= D[n - 1][0] ? 100 * (I.at(-1).at(-1) / I[i].at(-1) - 1) : null; }, a = ig(5), b = ig(20);
-  A.push(['Letzte Wochen', `In 5 Handelstagen ${sg(G(5))} %, in 20 Handelstagen ${sg(G(20))} %.${a != null && b != null ? ` Der ${IXN[ex === 'DE' ? 'MDAX' : 'QQQ']} kam auf ${sg(a)} % und ${sg(b)} %.` : ''}`]);
+  const ex = q.ex || exOf(s), D = calc(s)?.daily?.filter(b => b[b.length - 1] > 0), n = D?.length, px = pxOf(s) || q.px; if (!(n > 21) || !px) return []; const c = i => D[i][D[i].length - 1], A = [], ik = ex === 'DE' ? idxOf(s) : 'QQQ', I = idxDays(ik), G = t => 100 * (px / c(n - 1 - t) - 1), ig = t => { const i = I?.findIndex(b => b[0] === D[n - 1 - t][0]); return i >= 0 && I.at(-1)[0] >= D[n - 1][0] ? 100 * (I.at(-1).at(-1) / I[i].at(-1) - 1) : null; }, a = ig(5), b = ig(20);
+  A.push(['Letzte Wochen', `In 5 Handelstagen ${sg(G(5))} %, in 20 Handelstagen ${sg(G(20))} %.${a != null && b != null ? ` Der ${IXN[ik]} kam auf ${sg(a)} % und ${sg(b)} %.` : ''}`]);
   const T = []; for (let i = n - 20; i < n; i++) T.push({ d: D[i][0], r: 100 * (c(i) / c(i - 1) - 1) }); const o = [...T].sort((x, y) => Math.abs(y.r) - Math.abs(x.r)), x = o[0], mitte = Math.abs(o[10].r); if (Math.abs(x.r) >= 2 && Math.abs(x.r) >= 2 * mitte) { const m = x.d !== q.d && tagMeldung(M, x.d, ex, Math.sign(x.r)); A.push(['Stärkster Tag', x.d === q.d ? 'Das ist die stärkste Tagesbewegung der letzten 20 Handelstage.' : `${dt(x.d)} mit ${sg(x.r)} %.${!m ? '' : m === oben ? ` Dazu passt die Meldung oben${m[5] ? `: ${m[5]}` : ''}.` : ` Dazu passt eine Meldung von damals: „${deTitel(m) || m[1]}“`}`]); } return A;
 }
 function einordnung(s, q, L, ruhig) { // Punkte zur Bewegung, alles aus Kursen gerechnet
@@ -731,8 +767,8 @@ async function pulsEigen() { // Werte ohne Zahlen aus dem Kursabruf: Vergleichsw
   if (eigenLauf || nachLauf || !avail || booting || filling || (WEB && !PU && Date.now() - T0 < 90000)) return; const s = S.watch.find(s => avail.has(cn(s)) && !HLI[s] && !pprof(s) && st[s]?.src === 'live' && !st[s].ppv); if (!s) return; eigenLauf = true; st[s].ppv = 1;
   try { const ab = Date.now() - 33 * DAY; QB ??= await candles('QQQ', '15m', ab); const p = Puls.profil(await candles(s, '15m', ab), QB, 'US', letzterTag('US').naechster); if (p) st[s].pp = { ...p, ix: 'QQQ', x: 'US', q: [], qd: null, l: null, e: [] }; } catch { st[s].ppv = 0; } await sleep(6000); eigenLauf = false;
 }
-for (const i of ['pl', 'ml', 'mdl']) $(i).addEventListener('click', async e => { if (e.target.closest('a')) return; const b = e.target.closest('[data-s]'); if (!b) return; if (!S.watch.includes(b.dataset.s) || i !== 'pl') return zeigAktie(b.dataset.s); S.sel = b.dataset.s; save(); rows(); head(); $('cu').textContent = cur(S.sel); detail(true); $('det').scrollIntoView(); });
-$('px').addEventListener('click', () => { pulsMehr = !pulsMehr; pulsListe(); }); $('md').addEventListener('toggle', () => marktUi()); $('zur').addEventListener('click', () => $('puls').scrollIntoView()); $('mx').addEventListener('click', () => { marktMehr = !marktMehr; marktUi(); }); $('mj').addEventListener('click', () => $('puls').scrollIntoView());
+for (const i of ['pl', 'ml', 'mdl']) $(i).addEventListener('click', async e => { if (e.target.closest('a')) return; const b = e.target.closest('[data-s]'); if (!b) return; if (!S.watch.includes(b.dataset.s) || i !== 'pl') return zeigAktie(b.dataset.s); vonIx = ''; S.sel = b.dataset.s; save(); rows(); head(); $('cu').textContent = cur(S.sel); detail(true); $('det').scrollIntoView(); });
+$('px').addEventListener('click', () => { pulsMehr = !pulsMehr; pulsListe(); }); $('md').addEventListener('toggle', () => marktUi()); $('zur').addEventListener('click', () => vonIx ? ixZurueck() : $('puls').scrollIntoView()); $('mx').addEventListener('click', () => { marktMehr = !marktMehr; marktUi(); }); $('mj').addEventListener('click', () => $('puls').scrollIntoView());
 seg('pa', () => S.pa === 'm' ? 'm' : 'a', v => { S.pa = v; save(); marktUi(); pulsListe(); }); const mmUi = () => { const an = S.mm !== false; $('mm').setAttribute('aria-pressed', an); $('mm').textContent = an ? 'Markt-Hinweise an' : 'Markt-Hinweise aus'; }; $('mm').addEventListener('click', () => { S.mm = S.mm === false; save(); mmUi(); toast(S.mm === false ? 'Hinweise kommen nur noch zu deinen Aktien.' : 'Hinweise kommen auch zu Aktien außerhalb deiner Liste, höchstens alle fünf Minuten.'); }); mmUi();
 setInterval(() => { if (!document.hidden || S.alarm) pulsLauf(); }, 10000); setInterval(pulsEigen, 5000);
 
