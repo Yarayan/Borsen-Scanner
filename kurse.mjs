@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { gruende } from './nachrichten.mjs';
+const KERN = 'NVDA SPCX SNDK MU WDC STX DELL MRVL ARM GLW NBIS CRWV AMD AVGO AAOI LITE RKLB PLTR TSLA HOOD ANT'.split(' '); // voreingestellte Aktien der Liste
 const [ziel, alt] = process.argv.slice(2), liste = JSON.parse(fs.readFileSync(new URL('aktien.json', import.meta.url), 'utf8'));
 const EX = { US: ['America/New_York', 570, 960], DE: ['Europe/Berlin', 540, 1050] };
 const ort = (sec, ex) => { const p = {}; for (const x of new Intl.DateTimeFormat('en-CA', { timeZone: EX[ex][0], year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(sec * 1e3))) p[x.type] = x.value; return { d: `${p.year}-${p.month}-${p.day}`, m: +p.hour * 60 + +p.minute }; };
@@ -64,7 +65,7 @@ let fuerGruende = null; // Ergebnis der Marktübersicht für gruende.json
 try {
   const req = createRequire(import.meta.url), Engine = req('./quelle/engine.js'), Puls = req('./quelle/puls.js'), V = 1, jetzt = Math.floor(Date.now() / 1e3), zielP = ziel.replace(/kurse\.json$/, 'puls.json'); if (zielP === ziel) throw new Error('Zieldatei muss kurse.json heißen');
   let war = {}, kein = []; const tag = new Date().toISOString().slice(0, 10); if (alt) try { const a = await fetch(alt.replace(/kurse\.json$/, 'puls.json'), { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); if (j.v === V) { war = j.s || {}; if (j.w?.[0] === tag) kein = j.w[1]; } } } catch {}
-  const KERN = 'NVDA SPCX SNDK MU WDC STX DELL MRVL ARM GLW NBIS CRWV AMD AVGO AAOI LITE RKLB PLTR TSLA HOOD ANT'.split(' '), KEIN = new Set(['CL']); let hl = new Map(); // CL ist bei Hyperliquid Rohöl, bei Yahoo Colgate. hl: Kürzel -> Kurs bei Hyperliquid
+  const KEIN = new Set(['CL']); let hl = new Map(); // CL ist bei Hyperliquid Rohöl, bei Yahoo Colgate. hl: Kürzel -> Kurs bei Hyperliquid
   try { const a = await (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'metaAndAssetCtxs', dex: 'xyz' }), signal: AbortSignal.timeout(15000) })).json(); hl = new Map(a[0].universe.map((u, i) => [u.name.replace(/^xyz:/, ''), +a[1][i].markPx, +a[1][i].dayNtlVlm, u.isDelisted]).filter(x => !x[3] && /^[A-Z]{1,5}$/.test(x[0]) && !KEIN.has(x[0])).sort((x, y) => y[2] - x[2]).map(x => [x[0], x[1]])); } catch (e) { console.log('::notice::Hyperliquid-Liste fehlt: ' + e.message); }
   const eigen = liste.map(a => ({ s: a.s, y: a.yahoo, ex: a.boerse, ix: a.boerse === 'US' ? 'QQQ' : a.index })), da = new Set(eigen.map(a => a.s)), alle = [...eigen, ...[...new Set([...KERN, ...hl.keys()])].filter(s => !da.has(s)).slice(0, 120).map(s => ({ s, y: s, ex: 'US', ix: 'QQQ', px: hl.get(s) }))];
   const lage = ex => { const n = Engine.ny(jetzt, ex), e = Engine.dayEnd(n.d, ex), offen = e > 0 && n.m >= Engine.EX[ex].open && n.m < e + 20, z = new Date(n.d + 'T12:00Z'); z.setUTCDate(z.getUTCDate() + 1); // bis 20 Minuten nach Schluss nachladen
@@ -127,7 +128,7 @@ async function warum(puls, roh15) {
     const lauf = (s, p) => { const b = roh15.get(s)?.b; if (!b?.length || !p.tg?.[1] || !I[p.x]) return null; const d = ort(b.at(-1)[0], p.x).d, v = b.filter(x => ort(x[0], p.x).d < d).at(-1); return v ? { z: Math.abs(100 * (Math.log(b.at(-1)[4] / v[4]) - Math.log(1 + I[p.x].r / 100)) / p.tg[1]) / 2, r: 100 * (b.at(-1)[4] / v[4] - 1), tag: d } : null; }, ausM = x => x ? { z: stark(x), r: x[3], tag: ort(x[6], x[1]).d } : null; // Tagesbewegung im Verhältnis zur Schwelle für Anomalien
     const rein = x => { if (!da.has(x.y)) { da.add(x.y); L.push(x); } };
     for (const a of liste) rein({ s: a.s, y: a.yahoo, name: a.name || a.s, eigen: true, ...(ausM(m[a.yahoo]) || (puls.s[a.s] ? lauf(a.s, puls.s[a.s]) : null)) });
-    for (const [s, p] of Object.entries(puls.s)) if (p.a !== 'F') rein({ s, y: s, name: p.n || m[s]?.[0] || s, ...(ausM(m[s]) || lauf(s, p)) });
+    for (const [s, p] of Object.entries(puls.s)) if (p.a !== 'F') rein({ s, y: s, name: p.n || m[s]?.[0] || s, eigen: KERN.includes(s), ...(ausM(m[s]) || lauf(s, p)) });
     for (const [s, x] of Object.entries(m)) rein({ s, y: s, name: x[0], ...ausM(x) });
     const { z, ...G } = await gruende(L, war); fs.writeFileSync(zielG, JSON.stringify(G)); console.log(`gruende.json: ${z.gefragt} von ${L.length} Aktien gefragt, ${z.mit} mit Meldungen, ${G.b.length} Branchen, ${z.fehler} Fehler, ${Math.round(fs.statSync(zielG).size / 1024)} KB, ${z.sek} s`);
   } catch (e) { console.log('::warning::Gründe: ' + e.message); if (war) fs.writeFileSync(zielG, JSON.stringify(war)); }
