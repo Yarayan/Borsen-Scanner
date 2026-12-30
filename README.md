@@ -5,6 +5,7 @@ Prüft Aktien live auf Rücksetzer-Kriterien, mit den Regelwerken AY-Regeln, Luk
 Seite: https://yarayan.github.io/Borsen-Scanner/
 
 - `site/` ist die fertige Webseite.
+- `site/fassung.json` nennt die aktuelle Fassung der Seite. Eine geöffnete Seite vergleicht sie mit ihrer eigenen und lädt sich nach dem Öffnen oder nach einer Pause selbst neu; während einer Eingabe oder bei eingeschaltetem Alarm zeigt sie nur einen Hinweis.
 - `site/lang.bin` enthält die Kurse für den langen Rücktest seit Mai 2024 und 14 Zusatzaktien, `site/zufall.bin` die für 100 ausgeloste US-Aktien (Liste: `quelle/zufall.json`).
 - Übungsdepot und Handelstagebuch liegen nur im Browser des Geräts, nicht in diesem Projekt.
 - AY-Regeln: Kauf nach einem Rücksetzer von 2,5 üblichen Tagesspannen, wenn auch der eigene Index der Aktie mindestens 0,3 % unter seinem letzten Schluss steht, sobald sie sich vom Tagestief löst. Fehlt nur noch diese Gegenbewegung, meldet die Seite eine Vorwarnung. Verkauf beim ersten Tagesschluss über dem 5-Tage-Schnitt, spätestens am 5. Handelstag nach dem Kauf. Die Werte stehen in `quelle/app.js` unter `PROF.ay`, die Berechnung in `quelle/engine.js`.

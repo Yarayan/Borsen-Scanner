@@ -345,9 +345,17 @@ function start() { depotDabei(); all().forEach(mk); if (!S.watch.includes(S.sel)
 let away = 0; // iOS hält die Seite im Hintergrund an: Verbindung danach neu aufbauen
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { away = Date.now(); return; }
-  lock(); if (away && Date.now() - away > 20000) { conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); if (S.fkey) { fwN = 0; fhAuf(); } refresh(); $('tv').dataset.s = ''; tv(S.sel); } away = 0;
+  lock(); if (away && Date.now() - away > 20000) { fassung(!S.alarm); conn = 'wait'; wsN = 0; if (ws) { ws.onclose = null; try { ws.close(); } catch {} } connect(); if (S.fkey) { fwN = 0; fhAuf(); } refresh(); $('tv').dataset.s = ''; tv(S.sel); } away = 0;
 });
 addEventListener('online', () => refresh());
+// ---------- Neue Fassung der Seite: eine offene Seite oder App lädt sich sonst nie von selbst neu ----------
+const FASSUNG = '%FASSUNG%', frei = () => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['tick', 'q', 'gn', 'gk'].some(i => $(i).value.trim()) && Date.now() - hand > 1500;
+async function fassung(selbst) { // selbst = darf ohne Rückfrage neu laden: kurz nach dem Öffnen und nach einer Pause, nie mitten in einer Eingabe und je Fassung nur einmal
+  if (!WEB || !/^[0-9a-f]{10}$/.test(FASSUNG)) return; let v = ''; try { const r = await fetch('fassung.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (r.ok) v = String((await r.json()).v); } catch {}
+  if (!/^[0-9a-f]{10}$/.test(v)) return; if (v === FASSUNG) { $('neu').hidden = true; return; } let war = v; try { war = sessionStorage.getItem('ay-fassung'); } catch {}
+  if (selbst && war !== v && !document.hidden && frei()) { try { sessionStorage.setItem('ay-fassung', v); } catch {} return location.reload(); } $('neu').hidden = false;
+}
+$('neub').addEventListener('click', () => location.reload()); setTimeout(() => fassung(true), 2500); setInterval(() => { if (!document.hidden) fassung(false); }, 3e5);
 setInterval(() => { head(); if (dirty && !document.hidden) { dirty = false; rows(); detail(); depotUi(); tbUi(); } if (armed) { alarm(); depotWach(); } }, 1000);
 setInterval(() => { if (armed && !filling && !nachLauf) depotAlle(); }, 5000);
 setInterval(() => { if (ws?.readyState === 1) ws.send('{"method":"ping"}'); if (conn === 'live' && Date.now() - lastMsg > 45000) { conn = 'poll'; ws.close(); } }, 20000);
@@ -616,7 +624,7 @@ $('ixt').addEventListener('click', e => { const sec = e.target.closest('section'
 const eigKey = s => vonMarkt(s) && FILE?.s[kz(s)]?.x === 'DE' ? kz(s) : s; // TUI steht als TUI1 in der Kursdatei, die übrigen deutschen Aktien behalten .DE, weil es viele Kürzel auch in den USA gibt
 const kannRein = s => exOf(s) === 'DE' ? !vonMarkt(eigKey(s)) || !!heim[kz(s)] || !!MA?.f?.includes(s) : !!(avail?.has(cn(s)) ? hlOk(s) : S.key || FILE?.s[s]); // lässt sich die Aktie dauerhaft übernehmen?
 async function inListe(s, b) { const k = eigKey(s); b.disabled = true; $('tick').value = k; await addStock(); b.disabled = false; if (!S.watch.includes(k)) { toast($('am').textContent); return zeigAktie(s); } marktLauf(Date.now() / 1e3); $('det').scrollIntoView(); }
-function detKnopf(s) { const g = gast(s), t = g ? 'In meine Liste' : 'Entfernen'; if ($('rm').textContent !== t) $('rm').textContent = t; $('rm').hidden = g && !kannRein(s); $('zur').hidden = !g && !vonIx; const z = vonIx ? `Zurück zur ${IXN[vonIx]}-Tabelle` : 'Zurück zu den Anomalien'; if ($('zur').textContent !== z) $('zur').textContent = z; }
+function detKnopf(s) { const g = gast(s), t = g ? 'In meine Liste' : 'Entfernen', kann = !g || kannRein(s); if ($('rm').textContent !== t) $('rm').textContent = t; $('rm').classList.toggle('rein', g); $('rm').hidden = !kann; $('rmn').hidden = kann || !avail || !PU || exOf(s) === 'DE'; $('zur').hidden = !g && !vonIx; const z = vonIx ? `Zurück zur ${IXN[vonIx]}-Tabelle` : 'Zurück zu den Anomalien'; if ($('zur').textContent !== z) $('zur').textContent = z; }
 function regelStand(s) { // „2 von 4“ für die oben gewählten Regeln und Richtung
   const q = st[s]?.d.length || st[s]?.m.size ? judge(s) : null, N = PN[S.prof] + (S.side > 0 ? '' : ', Leerverkauf'); if (!q) return `<p class="rg mut">${N}: ${AK[s]?.fehlt || (AK[s] && AK[s].t === MA?.t) ? 'nicht prüfbar, Kerzen fehlen' : 'wird geprüft …'}</p>`;
   const z = sess(Date.now(), exOf(s)), K = need(), E = explain(s, q), miss = E.filter(e => e[0] === false).map(e => e[1]), za = zahlen(s), zt = za && (za.warn || za.war) ? za.text.replace(/^Quartalszahlen: kein Termin bekannt\. |^Quartalszahlen: in den nächsten zehn Tagen kein Termin bekannt\. /, '') : '';
