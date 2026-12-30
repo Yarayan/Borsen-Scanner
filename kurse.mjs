@@ -2,7 +2,7 @@
 // Danach entsteht puls.json: übliche Bewegung, üblicher Umsatz und Auffälligkeiten der US-Aktien bei Hyperliquid und der Aktien aus aktien.json.
 // markt.json nennt dazu die stärksten Tagesbewegungen im ganzen US-Markt (ab 2 Mrd. $ Börsenwert) und bei großen deutschen Aktien.
 // a/<Kürzel>.json enthält die letzten Kerzen der Aktien, die in markt.json und puls.json vorn stehen, l/<Kürzel>.json dazu bis zu 5 Jahre Verlauf und Unternehmensdaten.
-// Einmal am Tag entsteht termine.json: nächster Termin für Quartalszahlen je Aktie.
+// Einmal am Tag entsteht termine.json: nächster Termin für Quartalszahlen je Aktie. Dazu gehört je Aktie eine Kalenderdatei t/<Kürzel>.ics.
 // Aufruf: node kurse.mjs <Zieldatei> [Adresse der bisherigen Datei]
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -67,6 +67,7 @@ const tageszeit = ([, art, t], ex) => { if (art === 'BMO') return 'v'; if (art =
 const kuerzel = new Map(liste.map(a => [a.s, a.yahoo])); // Kürzel der Seite -> Kürzel bei Yahoo, für die Termine unten
 const montag = d => { const t = new Date(d + 'T12:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); };
 const BRANCHE = { Technology: 'Technologie', 'Communication Services': 'Kommunikation und Medien', 'Consumer Cyclical': 'Konsum und Freizeit', 'Consumer Defensive': 'Täglicher Bedarf', Healthcare: 'Gesundheit', 'Financial Services': 'Finanzen', Industrials: 'Industrie', Energy: 'Energie', 'Basic Materials': 'Grundstoffe', 'Real Estate': 'Immobilien', Utilities: 'Versorger' };
+const NAMEN = new Map(liste.map(a => [a.s, a.name || a.s])); // für die Kalenderdateien, die Marktübersicht ergänzt den Rest
 let fuerGruende = null; // Ergebnis der Marktübersicht für gruende.json
 // ---------- Auffälligkeiten (puls.json). Ein Fehler hier darf die Kursdatei oben nicht gefährden ----------
 try {
@@ -125,7 +126,7 @@ async function markt(Engine, Puls, puls, roh15, eigen) {
     plan.unshift(...liste.map(a => ({ s: a.s, y: a.yahoo, ex: a.boerse, nurLang: true })));
     try { aus.f = await details(plan, Object.fromEntries(['US', 'DE'].map(ex => [ex, ix[ex].d])), Object.fromEntries(['US', 'DE'].map(ex => [ex, vorTag(ix[ex].d, ex)]))); } catch (e) { console.log('::warning::Detaildateien: ' + e.message); aus.f = []; }
     fs.writeFileSync(zielM, JSON.stringify(aus)); console.log(`markt.json: ${aus.n.US} US-Aktien und ${aus.n.DE} deutsche, ${offen.length} offen, ${Math.round(fs.statSync(zielM).size / 1024)} KB, ${Math.round((Date.now() - ende + 60000) / 1e3)} s`);
-    fuerGruende = { m: aus.s, ix };
+    fuerGruende = { m: aus.s, ix }; for (const s in aus.s) if (!NAMEN.has(s)) NAMEN.set(s, aus.s[s][0]); for (const s in puls.s) if (!NAMEN.has(s) && puls.s[s].n) NAMEN.set(s, puls.s[s].n);
   } catch (e) { console.log('::warning::Marktübersicht: ' + e.message); if (war) fs.writeFileSync(zielM, JSON.stringify(war)); }
 }
 // ---------- Gründe für Kursbewegungen (gruende.json), siehe nachrichten.mjs ----------
@@ -180,19 +181,34 @@ async function details(plan, tage, davor) {
   console.log(`Detaildateien: ${da.length} Aktien, ${zahl.neu} mit neuen Kerzen, ${zahl.lang} mit neuem Verlauf, ${zahl.firma} mit neuen Unternehmensdaten, ${zahl.fehlt} fehlen, ${Math.round((Date.now() - start) / 1e3)} s`); return da.sort();
 }
 
+// t/<Kürzel>.ics: ein ganztägiger Termin je Aktie zum Abonnieren. Verschiebt sich der Termin, bleibt die Kennung gleich und der Kalender zieht ihn nach. Ohne Termin ein leerer Kalender, damit ein Abo nicht ins Leere läuft
+function kalenderdateien(S, ordner) {
+  const text = t => String(t).replace(/[\\;,]/g, '\\$&').replace(/[\r\n]+/g, ' '), falt = z => { const B = Buffer.from(z), o = []; let i = 0; while (i < B.length) { let j = Math.min(B.length, i + (i ? 73 : 74)); while (j < B.length && (B[j] & 192) === 128) j--; o.push(B.subarray(i, j).toString()); i = j; } return o.join('\r\n '); }; // höchstens 75 Byte je Zeile
+  const stempel = new Date().toISOString().slice(0, 10).replace(/-/g, '') + 'T000000Z', plus = d => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10), kompakt = d => d.replace(/-/g, ''); fs.mkdirSync(ordner, { recursive: true }); let n = 0;
+  for (const s in S) {
+    if (!/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(s)) continue; const [d, fest, wann, vor] = S[s] || [], kurz = s.replace(/\.DE$/, ''), name = NAMEN.get(s) || '', titel = name && name.toUpperCase() !== kurz ? `${name} (${kurz})` : kurz, gut = /^\d{4}-\d\d-\d\d$/.test(d || '');
+    const Z = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AY-Boersenbarometer//Quartalszahlen//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + text('Zahlen ' + (name || kurz)), 'REFRESH-INTERVAL;VALUE=DURATION:P1D', 'X-PUBLISHED-TTL:P1D'];
+    if (gut) Z.push('BEGIN:VEVENT', `UID:zahlen-${s.toLowerCase()}-${kompakt(vor || 'erste')}@ay-boersenbarometer`, 'DTSTAMP:' + stempel, 'DTSTART;VALUE=DATE:' + kompakt(d), 'DTEND;VALUE=DATE:' + kompakt(plus(d)), 'SUMMARY:' + text(`Quartalszahlen ${titel}${fest ? '' : ', geschätzt'}`), 'DESCRIPTION:' + text(`${fest ? 'Termin bestätigt' : 'Termin geschätzt, noch nicht bestätigt'}${wann === 'v' ? ', vor Handelsbeginn' : wann === 'n' ? ', nach Handelsschluss' : ''}. Quelle: Kalender von Yahoo Finance.`), 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(`Morgen Quartalszahlen ${titel}`), 'TRIGGER:-PT6H', 'END:VALARM', 'END:VEVENT'), n++;
+    fs.writeFileSync(ordner + s + '.ics', [...Z, 'END:VCALENDAR'].map(falt).join('\r\n') + '\r\n');
+  }
+  console.log(`Kalenderdateien: ${Object.keys(S).length}, davon ${n} mit Termin`);
+}
+
 // ---------- Quartalszahlen (termine.json): je Aktie [Datum, bestätigt 1/0, v = vor Handelsbeginn / n = nach Handelsschluss / '', letzter Termin] ----------
 // Der Kalender nennt künftige Termine erst, wenn sie feststehen. Sonst gilt der Termin vor einem Jahr plus 364 Tage als Schätzung.
 try {
   const T = 864e5, jetzt = Date.now(), heute = new Date(jetzt).toISOString().slice(0, 10), zielT = ziel.replace(/kurse\.json$/, 'termine.json'); if (zielT === ziel) throw new Error('Zieldatei muss kurse.json heißen');
+  const schreib = j => { j.k = 1; fs.writeFileSync(zielT, JSON.stringify(j)); kalenderdateien(j.s, ziel.replace(/kurse\.json$/, 't/')); }; // k = Kalenderdateien liegen daneben
   let war = null; if (alt) try { const a = await fetch(alt.replace(/kurse\.json$/, 'termine.json'), { signal: AbortSignal.timeout(10000) }); if (a.ok) { const j = await a.json(); if (j.v === 1 && j.s) war = j; } } catch {}
-  const fehlen = [...kuerzel.keys()].filter(s => !(war && s in war.s));
-  if (war?.d === heute && !fehlen.length) { fs.writeFileSync(zielT, JSON.stringify(war)); console.log('termine.json: von heute übernommen'); }
+  for (const s of new Set([...INDEXE.flatMap(k => MITGLIED[k]), ...FRUEHER])) if (![...kuerzel.values()].includes(s + '.DE')) kuerzel.set(s + '.DE', s + '.DE'); // die deutschen Index-Aktien heißen auf der Seite wie bei Yahoo
+  const fehlen = [...kuerzel.keys()].filter(s => !(war && s in war.s)); let fertigT = null;
+  if (war?.d === heute && !fehlen.length) { fertigT = war; console.log('termine.json: von heute übernommen'); }
   else {
     const Y = [...new Set(kuerzel.values())], roh = {}, plan = []; let offen = 0;
     for (let i = 0; i < Y.length; i += 50) { for (let k = 0; k < 14; k++) plan.push([-(k + 1) * 30, -k * 30, Y.slice(i, i + 50)]); for (let k = 0; k < 4; k++) plan.push([k * 30, (k + 1) * 30, Y.slice(i, i + 50)]); }
     const holT = async ([a, b, y]) => { if (!await kalender(a, b, y, roh)) offen++; };
     await Promise.all([0, 1, 2].map(async () => { while (plan.length) await holT(plan.shift()); }));
-    if (offen > 3 || !Object.keys(roh).length) { if (war) fs.writeFileSync(zielT, JSON.stringify(war)); throw new Error(`${offen} Abfragen ohne Antwort${war ? ', alte Termine bleiben' : ''}`); }
+    if (offen > 3 || !Object.keys(roh).length) { if (war) schreib(war); throw new Error(`${offen} Abfragen ohne Antwort${war ? ', alte Termine bleiben' : ''}`); }
     const plus = (d, n) => new Date(Date.parse(d) + n * T).toISOString().slice(0, 10), aus = { v: 1, d: heute, s: {} }; let fest = 0, etwa = 0;
     for (const [s, y] of kuerzel) {
       const m = roh[y], ex = y.includes('.') ? 'DE' : 'US'; if (!m) { aus.s[s] = null; continue; } const A = [...m.keys()].sort(), vor = A.filter(d => d < heute), nach = A.filter(d => d >= heute), letzter = vor.at(-1) || '';
@@ -201,6 +217,7 @@ try {
       const g = vor.map(d => plus(d, 364)).filter(d => d >= plus(letzter, 60) && d <= plus(letzter, 130) && d >= plus(heute, -10))[0] || plus(letzter, 91); // ohne Vorjahr: ein Quartal nach dem letzten Termin
       aus.s[s] = g < plus(heute, -10) ? ['', 0, '', letzter] : [g, 0, wann(letzter), letzter]; if (aus.s[s][0]) etwa++;
     }
-    fs.writeFileSync(zielT, JSON.stringify(aus)); console.log(`termine.json: ${fest} bestätigt, ${etwa} geschätzt, ${Object.values(aus.s).filter(x => !x?.[0]).length} ohne Termin`);
+    fertigT = aus; console.log(`termine.json: ${fest} bestätigt, ${etwa} geschätzt, ${Object.values(aus.s).filter(x => !x?.[0]).length} ohne Termin`);
   }
+  schreib(fertigT);
 } catch (e) { console.log('::warning::Termine: ' + e.message); }

@@ -44,6 +44,10 @@ if (S.v < 4) { S.prof = 'ay'; S.v = 4; } // AY-Regeln sind jetzt voreingestellt;
 if (S.v < 5) { const own = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s)); S.watch = own.length ? own : [...MINE]; S.mine = [...S.watch]; S.v = 5; delete S.hide; } // statt der früheren Vorschläge stehen die Tabellen der deutschen Indizes unter den eigenen Aktien
 if (!Array.isArray(S.ixa)) S.ixa = ['DAX']; if (!['k', 'r', 'n'].includes(S.ixs)) S.ixs = 'k';
 S.mine = (Array.isArray(S.mine) ? S.mine : MINE).filter(s => S.watch.includes(s));
+{ // eigene Preisalarme: { Kürzel: [{ p Kurs, r -1 fällt auf | 1 steigt auf, t ab wann geprüft wird, b und x laufende Kerze beim Setzen, e erreicht um, g gesehen }] }
+  const P = {}, n = Date.now() / 1e3, gut = a => a && typeof a.p === 'number' && a.p > 0 && isFinite(a.p) && Math.abs(a.r) === 1 && a.t > 0 && !(a.e && n - a.e > 14 * 86400); // erreichte verschwinden nach zwei Wochen
+  for (const s in S.preis && typeof S.preis === 'object' ? S.preis : {}) if (/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(s) && Array.isArray(S.preis[s])) { const L = S.preis[s].filter(gut).slice(0, 10); if (L.length) P[s] = L; } S.preis = P;
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const PROF = { post: { minAdr: 0, market: false, loose: true }, luk: { minAdr: 5, market: true, loose: false }, ay: { tief: 2.5, ixab: .3, dreh: .2, minAdr: 4, market: false, stopAdr: 3, part: 0, trail: 0, s5: true, days: 6, maxPos: 10 } }; if (!PROF[S.prof]) S.prof = 'ay';
 const PN = { post: 'Luk-Regeln', luk: 'Strenger', ay: 'AY-Regeln' };
@@ -99,7 +103,7 @@ function explain(s, q) {
   const I = {
     spanne: [q.c.spanne, 'Schwankt genug', `Tagesspanne im Schnitt ${nf(f.adr, Math.abs(f.adr - PROF.ay.minAdr) < .05 ? 2 : 1)} %, nötig ab ${PROF.ay.minAdr} %`],
     fall: [q.c.fall, L ? 'Ordentlich gefallen' : 'Kräftig gestiegen', q.lvl == null ? '' : `Marke ${usd(q.lvl)}: ${nf(PROF.ay.tief, 1)} Tagesspannen ${L ? 'unter dem 5-Tage-Hoch' : 'über dem 5-Tage-Tief'} ${usd(q.ref)}. Kurs ${usd(q.price)}`],
-    index: [q.im == null ? undefined : q.c.index, L ? 'Markt gibt nach' : 'Markt steigt', q.im == null ? `Keine aktuellen Kurse für ${IXN[idxOf(s)]}` : `${IXN[idxOf(s)]} ${q.liveNow ? 'jetzt' : 'am ' + dt(q.day)} ${sg(q.im, 2)} % gegen den Vortag, nötig ${L ? '−' : '+'}${nf(PROF.ay.ixab, 2)} % oder ${L ? 'tiefer' : 'höher'}`],
+    index: [q.im == null ? undefined : q.c.index, L ? 'Markt gibt nach' : 'Markt steigt', q.im == null ? `Keine aktuellen Kurse für ${IXN[idxOf(s)]}` : `${IXN[idxOf(s)]} ${q.liveNow ? 'jetzt' : 'am ' + dt(q.day)} ${sg(q.im, 2)} % gegen den Vortag, nötig ${L ? '−' : '+'}${nf(PROF.ay.ixab, 2)} % oder ${L ? 'tiefer. Ab −1,00 % ist ein Kaufsignal stark' : 'höher'}`],
     dreh: [q.c.fall && calc(s).today.length < 2 ? undefined : q.c.dreh, L ? 'Gegenbewegung beginnt' : 'Dreht wieder nach unten', !q.c.fall ? 'Erst prüfbar, wenn die Marke erreicht ist' : calc(s).today.length < 2 ? 'Erste Viertelstunde läuft noch' : `${L ? 'Tagestief' : 'Tageshoch'} ${usd(q.ext)}, nötig ${L ? 'ab' : 'unter'} ${usd(q.turn)}, Kurs ${usd(q.price)}`],
     trend: [q.c.trend, L ? 'Aktie ist stark' : 'Aktie ist schwach', `EMA 9 bei ${usd(f.e9)}, EMA 21 bei ${usd(f.e21)}${f.n < 50 ? '' : `, EMA 50 bei ${usd(f.e50)}`}`],
     pull: [q.c.pull, L ? 'Rücksetzer an den Durchschnitt' : 'Erholung an den Durchschnitt', q.lname ? (q.tooDeep ? (L ? 'Zu weit unter die EMA 21 gefallen' : 'Zu weit über die EMA 21 gestiegen') : `${q.lname} (${usd(q.lvl)}) wurde heute oder am Vortag berührt`) : `Weder EMA 9 noch EMA 21 berührt`],
@@ -119,6 +123,11 @@ function head() {
   const z = sess(Date.now(), exOf(S.sel)); $('sess').textContent = z.txt;
   $('dot').className = 'dot' + (conn === 'live' ? ' on' : '');
   $('feed').textContent = conn === 'live' ? 'Live, ' + new Date(lastTick || Date.now()).toLocaleTimeString('de-DE') + ' Uhr' : conn === 'poll' ? 'Kurse alle 10 Sekunden' : conn === 'off' ? 'Keine Verbindung, Stand ' + asofDE : 'Verbinde …';
+}
+const stark = q => S.prof === 'ay' && q?.side > 0 && q.im != null && Math.round(q.im * 100) <= -100; // der eigene Index gibt mindestens 1 % nach: solche Käufe brachten im Test im Schnitt am meisten
+function sprung(s) { // zur Eröffnung heute mindestens eine übliche Tagesspanne (und 2 %) über dem letzten Schluss: { g Sprung in %, n in Tagesspannen }
+  const c = calc(s), z = sess(Date.now(), exOf(s)); if (S.side < 0 || !z.open || !c?.f || c.last !== z.d || !c.today.length || Engine.ny(c.today[0][0], exOf(s)).m !== Engine.EX[exOf(s)].open || st[s].src === 'snap') return null;
+  const g = 100 * (c.today[0][1] / c.f.c - 1), n = g / c.f.adr; return n >= 1 && g >= 2 ? { g, n } : null;
 }
 const need = () => S.prof === 'ay' ? ['spanne', 'fall', 'index', 'dreh'] : S.prof === 'luk' ? ['trend', 'pull', 'reclaim', 'orb', 'stop', 'adr', 'market'] : ['trend', 'pull', 'reclaim', 'orb', 'stop'];
 const cnt = q => need(q).filter(k => q.c[k]).length;
@@ -140,13 +149,13 @@ function sortList() {
 function rows() {
   for (const el of $('list').querySelectorAll('.row')) {
     const s = el.dataset.s, x = st[s], q = judge(s), n = q && need(q), k = q && cnt(q);
-    el.setAttribute('aria-current', s === S.sel); const N = el.querySelector('.nm'), z = asof(s), za = zahlen(s), nt = [nm(s), z, za?.warn && za.kurz].filter(Boolean).join(' · '); if (N.textContent !== nt) N.textContent = nt;
+    el.setAttribute('aria-current', s === S.sel); const N = el.querySelector('.nm'), z = asof(s), za = zahlen(s), nt = [sprung(s) && 'Kurssprung', nm(s), z, za?.warn && za.kurz].filter(Boolean).join(' · '); if (N.textContent !== nt) N.textContent = nt;
     const p = pxOf(s, q), ch = chg(s, q), t = p ? nf(p) : '…', pe = el.querySelector('.p');
     if (pe.dataset.t !== t) { pe.innerHTML = `${t} <span class="chg">${ch == null ? '' : sg(ch) + ' %'}</span>`; if (pe.dataset.t && !calm) { pe.classList.remove('fl'); void pe.offsetWidth; pe.classList.add('fl'); } pe.dataset.t = t; }
     const A = el.querySelector('.pz'), an = pulsAktiv(s), at = an ? pfeil(an.z) : ''; if (A.textContent !== at) { A.textContent = at; A.hidden = !an; A.className = 'pz' + (an?.z > 0 ? ' g' : ''); A.title = an ? 'Anomalie' : ''; A.setAttribute('aria-label', an ? `auffällig ${an.z > 0 ? 'nach oben' : 'nach unten'}` : ''); }
     const D = el.querySelector('.dots'), key = q ? n.map(c => +!!q.c[c]).join('') : 'x';
     if (D.dataset.k !== key) { if (q && D.children.length - 1 === n.length) n.forEach((c, i) => D.children[i].className = q.c[c] ? 'y' : ''), D.lastChild.textContent = `${k} von ${n.length}`; else D.innerHTML = q ? n.map(c => `<i class="${q.c[c] ? 'y' : ''}"></i>`).join('') + `<span>${k} von ${n.length}</span>` : `<span>${x.err ? esc(x.err) : 'lädt …'}</span>`; D.dataset.k = key; }
-    const C = el.querySelector('.chip'), mk = q && S.prof === 'ay' && !q.signal && q.c.spanne ? marke(s) : null, lab = !q ? '' : q.signal ? (q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)) : mk ? (vorwarnung(q) ? 'Vorwarnung' : mk.da ? (q.liveNow && k === n.length - 1 ? 'Fast' : 'Marke erreicht') : mk.weg == null ? 'Kein Einstieg' : `Marke ${sg(mk.weg)} %`) : S.prof !== 'ay' && k === n.length - 1 ? 'Fast' : 'Kein Einstieg';
+    const C = el.querySelector('.chip'), mk = q && S.prof === 'ay' && !q.signal && q.c.spanne ? marke(s) : null, lab = !q ? '' : q.signal ? (stark(q) ? 'Starkes ' : '') + (q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)) : mk ? (vorwarnung(q) ? 'Vorwarnung' : mk.da ? (q.liveNow && k === n.length - 1 ? 'Fast' : 'Marke erreicht') : mk.weg == null ? 'Kein Einstieg' : `Marke ${sg(mk.weg)} %`) : S.prof !== 'ay' && k === n.length - 1 ? 'Fast' : 'Kein Einstieg';
     if (C.textContent !== lab) { C.textContent = lab; C.className = 'chip' + (q?.signal ? ' sig' : /^(Marke|Fast|Vorw)/.test(lab) ? ' mk' : ''); C.hidden = !lab; }
   }
 }
@@ -167,15 +176,16 @@ function detail(anim) {
   const s = S.sel, x = st[s], q = judge(s), c = calc(s); if (!x) return; tv(s); pulsUi(); grundUi();
   detKnopf(s); $('dn').textContent = kz(s) + (nm(s) ? ' · ' + nm(s) : ''); const p = pxOf(s, q), ch = chg(s, q);
   $('dp').textContent = p ? usd(p) : '…'; $('dc').textContent = ch == null ? '' : sg(ch) + ' % zum letzten Schluss';
-  if (!q) { $('vt').textContent = x.err || 'Kurse werden geladen'; $('vs').textContent = c && c.F.length ? 'Zu kurze Kurshistorie für die Durchschnitte.' : ''; zahlenUi(s); $('ck').innerHTML = $('plan').innerHTML = $('cq').innerHTML = $('cq').dataset.h = ''; $('ck').dataset.h = ''; draw(anim); fakten(s); return; }
+  if (!q) { $('vt').textContent = x.err || 'Kurse werden geladen'; $('vs').textContent = c && c.F.length ? 'Zu kurze Kurshistorie für die Durchschnitte.' : ''; zahlenUi(s); sprungUi(s); paUi(); $('ck').innerHTML = $('plan').innerHTML = $('cq').innerHTML = $('cq').dataset.h = ''; $('ck').dataset.h = ''; draw(anim); fakten(s); return; }
   const N = need(), cq = `<span class="dots" aria-hidden="true">${N.map(k => `<i class="${q.c[k] ? 'y' : ''}"></i>`).join('')}</span><b>${cnt(q)} von ${N.length} Kriterien erfüllt</b><span class="mut">${PN[S.prof]}</span>`; if ($('cq').dataset.h !== cq) { $('cq').innerHTML = cq; $('cq').dataset.h = cq; }
   const E = explain(s, q), miss = E.filter(e => e[0] === false).map(e => e[1]), open = E.some(e => e[0] === undefined);
-  $('vt').textContent = vorwarnung(q) ? `Vorwarnung: Nur ${q.side > 0 ? 'die Gegenbewegung' : 'die Drehung nach unten'} fehlt noch` : (S.prof === 'ay' ? 'Die AY-Regeln würden ' : 'Die Regel würde ') + (q.signal ? 'einsteigen' : 'nicht einsteigen');
-  $('vs').textContent = (q.liveNow ? (x.src === 'file' && fhFrisch(x) ? `Kurs live, Kerzen von ${uhr(x.at)} Uhr. ` : x.src === 'file' ? `Kurs von ${asof(s)} Uhr, verzögert. ` : 'Stand jetzt. ') : x.src === 'snap' && asof(s) ? `Kein Livekurs für diese Aktie. Stand vom ${dt(q.day)} ` : `Stand der Sitzung vom ${dt(q.day)} `) + (q.signal ? 'Alle Kriterien sind erfüllt.' : miss.length ? 'Es fehlt: ' + miss.join(', ') + '.' : open ? 'Die erste Viertelstunde läuft noch.' : '') + (q.f.n < 50 && S.prof !== 'ay' ? ` Erst ${q.f.n} Handelstage Kurshistorie, die Durchschnitte sind noch unsicher.` : '');
+  $('vt').textContent = vorwarnung(q) ? `Vorwarnung: Nur ${q.side > 0 ? 'die Gegenbewegung' : 'die Drehung nach unten'} fehlt noch` : (q.signal && stark(q) ? 'Starkes Signal: ' : '') + (S.prof === 'ay' ? 'Die AY-Regeln würden ' : 'Die Regel würde ') + (q.signal ? 'einsteigen' : 'nicht einsteigen');
+  $('vs').textContent = (q.liveNow ? (x.src === 'file' && fhFrisch(x) ? `Kurs live, Kerzen von ${uhr(x.at)} Uhr. ` : x.src === 'file' ? `Kurs von ${asof(s)} Uhr, verzögert. ` : 'Stand jetzt. ') : x.src === 'snap' && asof(s) ? `Kein Livekurs für diese Aktie. Stand vom ${dt(q.day)} ` : `Stand der Sitzung vom ${dt(q.day)} `) + (q.signal ? 'Alle Kriterien sind erfüllt.' + (stark(q) ? ` Der ${IXN[idxOf(s)]} gibt mindestens 1 % nach. Käufe an solchen Tagen brachten im Rücktest im Schnitt mehr.` : '') : miss.length ? 'Es fehlt: ' + miss.join(', ') + '.' : open ? 'Die erste Viertelstunde läuft noch.' : '') + (q.f.n < 50 && S.prof !== 'ay' ? ` Erst ${q.f.n} Handelstage Kurshistorie, die Durchschnitte sind noch unsicher.` : '');
   const h = E.map(([ok, t, d, soft], i) => { const sub = ok === null && E[i - 1][0] !== null ? `<li class="sub">Nur zur Information, zählt bei „${PN[S.prof]}“ nicht</li>` : ''; const y = ok ?? (ok === null ? soft : undefined); return sub + `<li><span class="ic ${ok ? 'y' : ok === false ? '' : 'o'}" aria-label="${y === undefined ? 'offen' : y ? 'erfüllt' : 'nicht erfüllt'}">${y === undefined ? '…' : y ? '✓' : '×'}</span><span>${esc(t)}<small>${esc(d)}</small></span></li>`; }).join('');
   if ($('ck').dataset.h !== h) { $('ck').innerHTML = h; $('ck').dataset.h = h; }
-  zahlenUi(s); plan(q); draw(anim); fakten(s);
+  zahlenUi(s); sprungUi(s); plan(q); paUi(); draw(anim); fakten(s);
 }
+function sprungUi(s) { const x = sprung(s), e = $('spr'), t = x ? `<b>Achtung, Kurssprung:</b> Die Aktie hat heute ${sg(x.g)}\u00a0% höher eröffnet, das sind ${nf(x.n, 1)} übliche Tagesspannen. Käufe zur Eröffnung verloren an solchen Tagen im Test bis zum Schluss im Schnitt ${exOf(s) === 'DE' ? '0,9' : '0,4'}\u00a0%. Warte lieber einen Rücksetzer ab.` : ''; e.hidden = !x; if (e.dataset.h !== t) { e.innerHTML = t; e.dataset.h = t; } }
 function plan(q) {
   const L = q.side > 0, ay = S.prof === 'ay', V = L ? 'verkaufen' : 'zurückkaufen', un = L ? 'unter' : 'über', M = ay ? marke(S.sel) : null;
   const raus = M && `Alles ${V} beim ersten Tagesschluss ${L ? 'über' : 'unter'} dem 5-Tage-Schnitt, spätestens zum Schluss des 5. Handelstags nach dem ${L ? 'Kauf' : 'Einstieg'}.`;
@@ -212,6 +222,16 @@ function reihe(s, z) { // Kerzen des Zeitraums, Kurs davor und, falls die Aktie 
   const l = rows[rows.length - 1].c, a = ref ?? rows[0].o; return { rows, art, ref: a, seit: ref != null ? null : art === 2 && !LG[s]?.w?.length ? tageAlle(s)[0][0] : rows[0].t, p: 100 * (l / a - 1), hi: Math.max(...rows.map(r => r.h)), lo: Math.min(...rows.map(r => r.l)), q };
 }
 let scale = null;
+function tbMarken(s, rows, art) { // Käufe und Verkäufe aus dem Handelstagebuch: Kerze -> { K: [Text], V: [Text], i }
+  const M = new Map(), k = eigKey(s), T = TB.t.filter(t => t.s === s || t.s === k), w = cur(s), tag = r => art ? r.t : r.d;
+  const setze1 = (d, kurs, t, typ) => { let e = null; for (const r of rows) { if (tag(r) > d) break; e = tag(r); } if (e == null) return; let I = rows.map((r, i) => i).filter(i => tag(rows[i]) === e), i = I[I.length - 1];
+    if (!art && e === d) { const p = um(kurs, t.w, w); i = p == null ? I[0] : I.find(i => rows[i].l <= p && rows[i].h >= p) ?? I.reduce((a, b) => Math.abs(rows[b].c - p) < Math.abs(rows[a].c - p) ? b : a); } // die Uhrzeit steht nicht im Tagebuch: erste Kerze, in der dieser Kurs gehandelt wurde
+    const m = M.get(rows[i]) || { K: [], V: [], i }; m[typ].push(`Dein ${typ === 'K' ? 'Kauf' : 'Verkauf'} am ${dl(d)}: ${stk(t.n)} Stück zu ${nf(kurs)}\u00a0${esc(t.w)}`); M.set(rows[i], m); };
+  for (const t of T) { setze1(t.d, t.k, t, 'K'); if (t.vd) setze1(t.vd, t.vk, t, 'V'); } return M;
+}
+function kaufSchnitt(s) { // mittlerer Kaufkurs der offenen Einträge in der Währung der Aktie
+  const k = eigKey(s); let n = 0, g = 0; for (const t of TB.t) if (!t.vd && (t.s === s || t.s === k)) { const p = um(t.k, t.w, cur(s)); if (p == null) return null; n += t.n; g += t.n * p; } return n ? g / n : null;
+}
 function draw(anim) {
   const s = S.sel, z = S.mode, svg = $('ch'), W = svg.clientWidth, H = svg.clientHeight; langHolen(s); if (!W) return; const Q = reihe(s, z), zs = $('zs'); if (!Q) { svg.innerHTML = ''; zs.textContent = ''; scale = null; return; }
   const { rows, art, q } = Q, daily = art === 1, laedt = LG[s]?.lauf && Q.seit && art, tag = d => typeof d === 'number' ? uhr(d) + ' Uhr' : dtJ(d);
@@ -219,6 +239,7 @@ function draw(anim) {
   const ay = S.prof === 'ay', lv = [], R = 92, B = 26, N = z === '1T' ? Math.max(rows.length, Math.ceil((Engine.dayEnd(rows[0].d, exOf(s)) - Engine.EX[exOf(s)].open) / 15)) : rows.length, br = (W - R) / N, linie = br < 3.4, regeln = q && z !== '1J' && z !== '5J';
   if (regeln) { if (ay) { lv.push([q.side > 0 ? 'Kaufmarke' : 'Marke', daily ? marke(s).v : q.lvl, '#b4c1e0', 1]); if (!daily) lv.push(['5 Tage', q.f.s4, '#fff', 0]); } else if (!daily) lv.push(['EMA 9', q.f.e9, '#fff', 0], ['EMA 21', q.f.e21, 'var(--e21)', 0]);
     if (q.orLvl != null && z === '1T') lv.push([q.side > 0 ? '15-Min-Hoch' : '15-Min-Tief', q.orLvl, '#b4c1e0', 1]); if (q.stop != null && (q.signal || !daily)) lv.push(['Stop', q.stop, '#b4c1e0', 1]); }
+  { const k = kaufSchnitt(s); if (k) lv.push(['Kauf', k, '#fff', 1]); for (const a of S.preis[eigKey(s)] || []) if (!a.e) lv.push(['Alarm', a.p, '#ffc93c', 1]); }
   let lo = Q.lo, hi = Q.hi; if (linie) { lo = Math.min(...rows.map(r => r.c)); hi = Math.max(...rows.map(r => r.c)); } const span = hi - lo || hi * .01; for (const l of lv) if (l[1] > lo - span * .6 && l[1] < hi + span * .6) { lo = Math.min(lo, l[1]); hi = Math.max(hi, l[1]); }
   const ln = !daily || !regeln || linie ? [] : (ay ? [['5 Tage', 's5', '#fff']] : [['EMA 21', 'e21', 'var(--e21)'], ['EMA 9', 'e9', '#fff']]).filter(([, k]) => rows[rows.length - 1].f && (!ay || rows.every(r => !r.f || (r.f[k] > lo - span * .6 && r.f[k] < hi + span * .6))));
   for (const r of rows) for (const [, k] of ln) if (r.f) { lo = Math.min(lo, r.f[k]); hi = Math.max(hi, r.f[k]); }
@@ -242,8 +263,11 @@ function draw(anim) {
   else if (!art) rows.forEach((r, i) => { if (r.first) text(i, dt(r.d), 1); });
   else if (z === '5J' || z === '1J' || z === '6M') { const jahr = z === '5J' && rows.length > 80; rows.forEach((r, i) => { const v = rows[i - 1]?.t; if (v && (jahr ? v.slice(0, 4) !== r.t.slice(0, 4) : v.slice(0, 7) !== r.t.slice(0, 7))) text(i, jahr ? r.t.slice(0, 4) : new Date(r.t + 'T12:00Z').toLocaleDateString('de-DE', { month: 'short', timeZone: 'UTC' }).replace('.', ''), 1); }); }
   else { const n = W < 500 ? 3 : 6; for (let k = 0; k < n; k++) { const i = Math.min(rows.length - 1, Math.round((k + .5) * rows.length / n)); text(i, dt(rows[i].t)); } }
-  svg.innerHTML = g + ax + `<g class="cs">${cs}</g>` + lines + gt + lab + `<line id="xh" y1="0" y2="${H - B}" stroke="#fff" stroke-opacity=".5" visibility="hidden"/>`;
-  scale = { rows, x, W, R, N, art, ref: Q.ref };
+  const marks = tbMarken(s, rows, art), knopf = (i, Y, t) => `<g class="tbm"><circle cx="${x(i)}" cy="${Y}" r="9" fill="${t === 'K' ? '#fff' : 'var(--navy2)'}" stroke="#fff" stroke-width="2"/><text x="${x(i)}" y="${Y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="${t === 'K' ? '#0b1f4b' : '#fff'}">${t}</text></g>`; let mt = '';
+  for (const [r, m] of marks) { if (m.K.length) mt += knopf(m.i, Math.min(y(linie ? r.c : r.l) + 17, H - B - 10), 'K'); if (m.V.length) mt += knopf(m.i, Math.max(y(linie ? r.c : r.h) - 17, 11), 'V'); }
+  const ht = (marks.size ? 'K ist dein Kauf, V dein Verkauf aus dem Handelstagebuch. ' : '') + (matchMedia('(pointer: coarse)').matches ? 'Lege zwei Finger auf den Chart, um die Veränderung dazwischen zu messen.' : 'Ziehe mit gedrückter Maustaste über den Chart, um die Veränderung dazwischen zu messen.'); if ($('chh').textContent !== ht) $('chh').textContent = ht;
+  svg.innerHTML = g + ax + `<g class="cs">${cs}</g>` + lines + gt + mt + lab + `<line id="xh" y1="0" y2="${H - B}" stroke="#fff" stroke-opacity=".5" visibility="hidden"/>`;
+  scale = { s, rows, x, W, H, R, B, N, art, ref: Q.ref, marks }; if (mess) messen();
 }
 // Aktiendetails: aus Kursen und l/<Kürzel>.json
 function fakten(s) {
@@ -258,18 +282,64 @@ function hover(svg, tip, pick, html) {
   svg.addEventListener('pointermove', e => { const b = svg.getBoundingClientRect(), k = pick(e.clientX - b.left, e.clientY - b.top); if (!k) return out(); tip.innerHTML = html(k.item); tip.style.opacity = 1; const w = tip.offsetWidth; tip.style.left = Math.min(b.width - w, Math.max(0, k.x - w / 2)) + 'px'; tip.style.top = (k.y ?? 0) + 'px'; k.on?.(); });
   const out = () => { tip.style.opacity = 0; svg.querySelector('#xh')?.setAttribute('visibility', 'hidden'); }; svg.addEventListener('pointerleave', out);
 }
-hover($('ch'), $('ct'), mx => { if (!scale || mx > scale.W - scale.R) return; const i = Math.min(scale.rows.length - 1, Math.max(0, Math.floor(mx / (scale.W - scale.R) * scale.N))), X = scale.x(i); return { item: scale.rows[i], x: X, on() { const h = $('ch').querySelector('#xh'); h.setAttribute('x1', X); h.setAttribute('x2', X); h.setAttribute('visibility', 'visible'); } }; },
-  r => `<b>${scale.art === 2 ? 'Woche ab ' + dtJ(r.t) : scale.art ? dtJ(r.t) : dt(r.d) + ' ' + uhr(r.t) + ' Uhr'}</b><br>Schluss ${nf(r.c)}, ${sg(100 * (r.c / scale.ref - 1))} % im Zeitraum<br>Hoch ${nf(r.h)}, Tief ${nf(r.l)}${r.f ? (S.prof === 'ay' ? `<br>Schnitt der letzten 5 Tage ${nf(r.f.s5)}` : `<br>EMA 9 ${nf(r.f.e9)}, EMA 21 ${nf(r.f.e21)}`) : ''}`);
+hover($('ch'), $('ct'), mx => { if (!scale || mess || mx > scale.W - scale.R) return; const i = Math.min(scale.rows.length - 1, Math.max(0, Math.floor(mx / (scale.W - scale.R) * scale.N))), X = scale.x(i); return { item: scale.rows[i], x: X, on() { const h = $('ch').querySelector('#xh'); h.setAttribute('x1', X); h.setAttribute('x2', X); h.setAttribute('visibility', 'visible'); } }; },
+  r => `<b>${scale.art === 2 ? 'Woche ab ' + dtJ(r.t) : scale.art ? dtJ(r.t) : dt(r.d) + ' ' + uhr(r.t) + ' Uhr'}</b><br>Schluss ${nf(r.c)}, ${sg(100 * (r.c / scale.ref - 1))} % im Zeitraum<br>Hoch ${nf(r.h)}, Tief ${nf(r.l)}${r.f ? (S.prof === 'ay' ? `<br>Schnitt der letzten 5 Tage ${nf(r.f.s5)}` : `<br>EMA 9 ${nf(r.f.e9)}, EMA 21 ${nf(r.f.e21)}`) : ''}${(m => m ? [...m.K, ...m.V].map(t => '<br>' + t).join('') : '')(scale.marks.get(r))}`);
+// ---------- Zeitraum messen: zwei Finger auf dem Chart oder mit gedrückter Maustaste ziehen ----------
+let mess = null, messAb = null; const kerzeBei = cx => { const b = $('ch').getBoundingClientRect(); return Math.min(scale.rows.length - 1, Math.max(0, Math.floor((cx - b.left) / (scale.W - scale.R) * scale.N))); };
+function messen() { // mess = die beiden Kerzen; gemessen wird von Schluss zu Schluss
+  const svg = $('ch'), tip = $('cm'); svg.querySelector('#ms')?.remove(); tip.style.opacity = 0; if (!mess || !scale) return; $('ct').style.opacity = 0; svg.querySelector('#xh')?.setAttribute('visibility', 'hidden');
+  const { rows, x, W, H, B, art } = scale, [i, j] = mess.map(k => Math.min(k, rows.length - 1)).sort((a, b) => a - b), a = rows[i], b = rows[j]; if (i === j) return;
+  const X = x(i), Y = x(j), p = 100 * (b.c / a.c - 1), adr = art < 2 ? calc(scale.s)?.f?.adr : 0, zeit = r => art === 2 ? 'Woche ab ' + dtJ(r.t) : art ? dtJ(r.t) : `${dt(r.d)} ${uhr(r.t)} Uhr`;
+  svg.insertAdjacentHTML('beforeend', `<g id="ms"><rect x="${X}" y="0" width="${Y - X}" height="${H - B}" fill="#fff" opacity=".12"/><line x1="${X}" x2="${X}" y1="0" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><line x1="${Y}" x2="${Y}" y1="0" y2="${H - B}" stroke="#fff" stroke-width="1.5"/></g>`);
+  tip.innerHTML = `<b>${p > 0 ? '▲' : p < 0 ? '▼' : ''} ${sg(p)}\u00a0%</b>, von ${nf(a.c)} auf ${usd(b.c, scale.s)}<br>${zeit(a)} bis ${zeit(b)}${adr ? `<br>${nf(Math.abs(p) / adr, 1)} übliche Tagesspannen` : ''}`;
+  const w = tip.offsetWidth; tip.style.left = Math.min(W - w, Math.max(0, (X + Y) / 2 - w / 2)) + 'px'; tip.style.top = '0px'; tip.style.opacity = 1;
+}
+{ const c = $('ch'), zwei = e => [...e.touches].filter(t => c.contains(t.target)), weg = () => { if (mess) { mess = null; messen(); } messAb = null; };
+  const f = e => { const T = zwei(e); if (T.length !== 2 || !scale) return weg(); if (e.cancelable) e.preventDefault(); mess = T.map(t => kerzeBei(t.clientX)); messen(); };
+  c.addEventListener('touchstart', f, { passive: false }); c.addEventListener('touchmove', e => { if (mess || e.touches.length > 1) f(e); }, { passive: false }); for (const t of ['touchend', 'touchcancel']) c.addEventListener(t, e => { if (zwei(e).length < 2) weg(); });
+  c.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && scale) { messAb = kerzeBei(e.clientX); e.preventDefault(); } }); c.addEventListener('pointermove', e => { if (messAb == null || e.pointerType !== 'mouse') return; if (!(e.buttons & 1)) return weg(); const k = kerzeBei(e.clientX); mess = k === messAb ? null : [messAb, k]; messen(); });
+  for (const t of ['pointerup', 'pointerleave', 'pointercancel']) c.addEventListener(t, e => { if (e.pointerType === 'mouse') weg(); }); }
 
 // ---------- Alarm ----------
 const fired = new Set(); let ac;
 const vorwarnung = q => S.prof === 'ay' && !!q?.liveNow && !q.signal && q.c.spanne && q.c.fall && q.c.index; // drei von vier: nur die Gegenbewegung fehlt noch
 function alarm() {
   const V = []; let sig = false; for (const s of S.watch) { const q = judge(s); if (!q || !q.liveNow) continue; const k = s + q.day + S.side + S.prof; if (fired.has(k)) continue;
-    if (!q.signal) { if (vorwarnung(q) && !fired.has('v' + k)) { fired.add('v' + k); if (armed) V.push([zk(s), `${zk(s)}: Vorwarnung. Marke ${usd(q.lvl, s)} erreicht, ${IXN[idxOf(s)]} ${sg(q.im, 2)} %. ${S.side > 0 ? 'Die Gegenbewegung' : 'Die Drehung nach unten'} fehlt noch, derzeit nötig ${S.side > 0 ? 'ab' : 'unter'} ${usd(q.turn, s)}${st[s].src === 'file' && !fhFrisch(st[s]) ? ` (Kurs von ${asof(s)} Uhr, verzögert)` : ''}.${zahlen(s)?.warn ? ` Achtung: ${zahlen(s).text}` : ''}`]); } continue; }
+    if (!q.signal) { if (vorwarnung(q) && !fired.has('v' + k)) { fired.add('v' + k); if (armed) V.push([zk(s), `${zk(s)}: Vorwarnung. Marke ${usd(q.lvl, s)} erreicht, ${IXN[idxOf(s)]} ${sg(q.im, 2)} %. ${S.side > 0 ? 'Die Gegenbewegung' : 'Die Drehung nach unten'} fehlt noch, derzeit nötig ${S.side > 0 ? 'ab' : 'unter'} ${usd(q.turn, s)}${st[s].src === 'file' && !fhFrisch(st[s]) ? ` (Kurs von ${asof(s)} Uhr, verzögert)` : ''}.${stark(q) ? ' Es wäre ein starkes Signal.' : ''}${zahlen(s)?.warn ? ` Achtung: ${zahlen(s).text}` : ''}`]); } continue; }
     fired.add(k); if (!armed) continue; sig = true;
-    const t = `${zk(s)}: ${S.side > 0 ? 'Einstieg' : 'Leerverkauf'} ${usd(q.price, s)}, ${S.prof === 'ay' ? 'Notfall-' : ''}Stop ${usd(q.stop, s)}, ${S.prof === 'ay' ? `${S.side > 0 ? 'verkaufen beim ersten Tagesschluss über' : 'zurückkaufen beim ersten Tagesschluss unter'} dem 5-Tage-Schnitt, spätestens am 5. Handelstag danach` : `15 % ${S.side > 0 ? 'verkaufen' : 'zurückkaufen'} bei ${usd(q.target, s)}`}${zahlen(s)?.warn ? `. Achtung: ${zahlen(s).text}` : ''}`; toast(t); if (S.alarm) { beep(); notify(t); } }
+    const hoch = sprung(s), t = `${zk(s)}: ${stark(q) ? 'Starkes Signal, ' : ''}${S.side > 0 ? 'Einstieg' : 'Leerverkauf'} ${usd(q.price, s)}, ${S.prof === 'ay' ? 'Notfall-' : ''}Stop ${usd(q.stop, s)}, ${S.prof === 'ay' ? `${S.side > 0 ? 'verkaufen beim ersten Tagesschluss über' : 'zurückkaufen beim ersten Tagesschluss unter'} dem 5-Tage-Schnitt, spätestens am 5. Handelstag danach` : `15 % ${S.side > 0 ? 'verkaufen' : 'zurückkaufen'} bei ${usd(q.target, s)}`}${zahlen(s)?.warn ? `. Achtung: ${zahlen(s).text}` : ''}${hoch ? `. Achtung: heute ${sg(hoch.g)} % höher eröffnet` : ''}`; toast(t); if (S.alarm) { beep(); notify(t); } }
   if (V.length) { const t = V.length < 3 ? V.map(x => x[1]).join(' ') : `Vorwarnung für ${V.length} Aktien: ${V.map(x => x[0]).join(', ')}. ${S.side > 0 ? 'Nur die Gegenbewegung' : 'Nur die Drehung nach unten'} fehlt noch.`; if (!sig) toast(t); if (S.alarm) { if (!sig) beep(); notify(t); } } // ein Kaufsignal geht vor
+}
+// ---------- Eigene Preisalarme (S.preis): geprüft gegen den letzten Kurs und gegen die Kerzen seit dem Setzen, damit Verpasstes beim nächsten Öffnen auffällt ----------
+const paOffen = () => Object.keys(S.preis).filter(s => S.preis[s].some(a => !a.e)), paWann = t => { const h = new Date(t * 1e3); return `${h.toDateString() === new Date().toDateString() ? 'heute' : 'am ' + h.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} gegen ${uhr(t)} Uhr`; };
+const paGeht = s => S.watch.includes(s) || exOf(s) === 'DE' || !!avail?.has(cn(s)), paName = (a, s) => `${a.r < 0 ? 'Fällt auf' : 'Steigt auf'} ${usd(a.p, s)}`;
+function paStand(s) { // letzter bekannter Kurs einer Aktie: [Kurs, Zeitpunkt, live]
+  const x = st[s], n = Date.now() / 1e3, v = +MID[cn(s)]; if (pxLebt(s)) return [x.px, n, true]; if (exOf(s) !== 'DE' && !HLI[s] && v && Date.now() - lastTick < 30000) return [v, n, true];
+  const b = x && ['file', 'td', 'live'].includes(x.src) ? calc(s)?.bars.at(-1) : null; if (b) return [pxOf(s), x.src === 'file' && x.at ? x.at : x.src === 'live' && x.px && lastTick ? lastTick / 1e3 : Math.min(n, b[0] + 900), false];
+  const m = MA?.s[s] || MA?.s[s + '.DE']; return m && m[1] === exOf(s) ? [m[2], m[6], false] : null;
+}
+function paSetzen() {
+  const s = eigKey(S.sel), q = paStand(s), p = +zahl($('pai').value).toFixed(4), nein = t => { $('pam').textContent = t; $('pai').focus(); }; if (!(p > 0)) return nein(`Bitte einen Kurs eingeben${q ? `, zum Beispiel ${nf(q[0] * .95)}` : ''}.`);
+  if (!q) return nein('Für diese Aktie gibt es gerade keinen Kurs. Versuche es gleich noch einmal.'); if (Math.abs(p / q[0] - 1) < 5e-4) return nein(`Bei ${usd(q[0], s)} steht der Kurs jetzt schon. Wähle einen Kurs darunter oder darüber.`); if (p > 3 * q[0] || p < q[0] / 3) return nein(`Das ist sehr weit weg vom jetzigen Kurs ${usd(q[0], s)}. Stimmt das Komma?`);
+  const L = (S.preis[s] || []).filter(a => !a.e || a.p !== p); if (L.some(a => a.p === p)) return nein('Diesen Preisalarm gibt es schon.'); if (L.length >= 10) { const i = L.findIndex(a => a.e); if (i < 0) return nein('Mehr als zehn Preisalarme je Aktie gehen nicht. Lösche zuerst einen.'); L.splice(i, 1); }
+  const r = p < q[0] ? -1 : 1, b = calc(s)?.bars.at(-1), a = { p, r, t: Math.round(q[1]) }; if (b) { a.b = b[0]; a.x = r < 0 ? b[3] : b[2]; } S.preis[s] = [...L, a]; save(); $('pai').value = ''; $('pai').blur(); paUi(); $('pam').textContent = `Gesetzt: ${paName(a, s)}.`; draw();
+  if (!st[s]) { mk(s); (FILE?.s[s] && !avail?.has(cn(s)) ? Promise.resolve(fromFile(s)) : load(s).then(() => sub(s))).catch(() => {}); }
+}
+function preisLauf() {
+  if (booting || filling) return; const T = [], n = Date.now() / 1e3;
+  for (const s in S.preis) for (const a of S.preis[s]) { if (a.e) continue; const x = st[s], q = paStand(s), da = v => a.r < 0 ? v <= a.p : v >= a.p; let um = 0;
+    if (x && ['file', 'td', 'live'].includes(x.src)) for (const b of calc(s)?.bars || []) { const v = a.r < 0 ? b[3] : b[2]; if (da(v) && (b[0] >= a.t || (b[0] === a.b && a.r * (v - a.x) > 0))) { um = Math.max(b[0], a.t); break; } }
+    if (!um && q && q[1] > a.t && da(q[0])) um = q[1]; if (!um) continue; a.e = Math.round(um); const alt = n - um > 2700; // länger her: beim Öffnen nachgeholt
+    T.push([s, a, `${zk(s)}: Preisalarm ${usd(a.p, s)} erreicht${alt ? ' ' + paWann(um) : ''}${q ? `, Kurs ${q[2] ? 'jetzt' : `von ${uhr(q[1])} Uhr`} ${usd(q[0], s)}` : ''}.`]); }
+  if (!T.length) return; save(); const t = T.length < 3 ? T.map(x => x[2]).join(' ') : `${T.length} Preisalarme erreicht: ${T.map(([s, a]) => `${zk(s)} ${usd(a.p, s)}`).join(', ')}.`; toast(t); if (S.alarm) { beep(); notify(t); } paUi(); draw();
+}
+function paUi() { // Kasten in den Details und die Zeile oben, die stehen bleibt, bis man sie antippt
+  const s = eigKey(S.sel), L = S.preis[s] || [], q = paStand(s), geht = paGeht(s), box = $('pak'), M = S.prof === 'ay' ? marke(S.sel) : null; if (box.dataset.s !== s) { box.dataset.s = s; $('pai').value = ''; $('pam').textContent = ''; }
+  $('paf').hidden = $('paq').hidden = !geht; $('pai').placeholder = `Kurs in ${cur(s)}`; $('pamk').hidden = !(M && !M.da && M.weg != null); setze('pal', L.map((a, i) => `<li><span><b>${paName(a, s)}</b><small data-pv="${i}"></small></span><button type="button" class="btn" data-pw="${i}" aria-label="Preisalarm ${usd(a.p, s)} löschen">Löschen</button></li>`).join('')); $('pal').hidden = !L.length;
+  for (const e of $('pal').querySelectorAll('[data-pv]')) { const a = L[e.dataset.pv], t = a.e ? `erreicht ${paWann(a.e)}` : q ? `noch ${sg(100 * (a.p / q[0] - 1))} %` : 'zurzeit kein Kurs'; if (e.textContent !== t) e.textContent = t; }
+  const h = !geht ? 'Diese US-Aktie beobachtet die Seite nicht laufend. Ein Preisalarm wäre deshalb nicht verlässlich.' : `${S.alarm ? '' : 'Für Ton und Mitteilung schalte oben „Alarm“ ein. '}Geprüft wird, solange die Seite offen ist${exOf(s) === 'DE' ? ', mit 15 bis 30 Minuten Verzögerung' : ''}. Was dazwischen in den letzten Handelstagen erreicht wurde, meldet sie beim nächsten Öffnen.`; if ($('pah').textContent !== h) $('pah').textContent = h;
+  const W = Object.keys(S.preis).filter(k => k !== s); setze('paw', W.length ? 'Weitere Preisalarme: ' + W.map(k => `${akn(k)}${S.preis[k].map(a => `<span>${usd(a.p, k)}${a.e ? ' (erreicht)' : ''}</span>`).join(', ')}`).join(' ') : ''); $('paw').hidden = !W.length;
+  const E = Object.keys(S.preis).flatMap(k => S.preis[k].filter(a => a.e && !a.g).map(a => `${zk(k)} ${usd(a.p, k)}`)), z = $('paz'), t = E.length ? `${E.length > 1 ? `${E.length} Preisalarme` : 'Preisalarm'} erreicht: ${E.join(', ')}` : ''; z.hidden = !E.length; if (z.firstChild.textContent !== t) z.firstChild.textContent = t;
 }
 let armed = false, tt; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 9000); }
 async function notify(t) { // iPhone kennt nur Mitteilungen über den Service Worker
@@ -282,7 +352,7 @@ addEventListener('click', () => { if (S.alarm) try { ac ??= new AudioContext(); 
 function beep() { try { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume(); [660, 880].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.15, ac.currentTime + i * .18); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + i * .18 + .3); o.connect(g).connect(ac.destination); o.start(ac.currentTime + i * .18); o.stop(ac.currentTime + i * .18 + .32); }); } catch {} }
 
 // ---------- Livedaten: Hyperliquid ----------
-const DEX = 'xyz', cn = s => DEX + ':' + (HLI[s] || s), HLREV = c => { const s = c.slice(4); for (const k in HLI) if (HLI[k] === s) return k; return s; }, IK = {}, all = () => [...new Set([...S.watch, ...depotOffen(), ...Object.keys(HLI)])]; // IK = Maßstab Index zu Fonds
+const DEX = 'xyz', cn = s => DEX + ':' + (HLI[s] || s), HLREV = c => { const s = c.slice(4); for (const k in HLI) if (HLI[k] === s) return k; return s; }, IK = {}, all = () => [...new Set([...S.watch, ...depotOffen(), ...paOffen(), ...Object.keys(HLI)])]; // IK = Maßstab Index zu Fonds
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function hl(body) { for (let i = 0; i < 5; i++) { try { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) { const j = await r.json(); if (j) return j; } } catch (e) { if (i > 1) throw e; } await sleep(1500 * (i + 1)); } throw new Error('keine Antwort'); }
 const candles = (s, iv, from, to) => hl({ type: 'candleSnapshot', req: { coin: cn(s), interval: iv, startTime: from, endTime: to || Date.now() } }).then(a => a.map(c => [c.t / 1e3, +c.o, +c.h, +c.l, +c.c]));
@@ -307,7 +377,7 @@ async function load(s) {
 // ---------- Kursdatei der Webseite (verzögert, wird vom Server alle rund 15 Minuten erneuert) ----------
 async function getFile() {
   if (!WEB) return; try { const r = await fetch('kurse.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (FILE && FILE.t === j.t) { if (!PU) await getPuls(); if (!MA) await getMarkt(); if (!GR) await getGruende(); getErkl(); return; } FILE = j; await Promise.all([getPuls(), getMarkt()]); getGruende().then(getErkl);
-    for (const s in j.s) { if (j.s[s].x !== 'US') EXC[s] = j.s[s].x; NAMES[s] ??= j.s[s].n; if (st[s] && !['live', 'td'].includes(st[s].src)) fromFile(s); } } catch {}
+    for (const s in j.s) { if (j.s[s].x !== 'US') EXC[s] = j.s[s].x; NAMES[s] ??= j.s[s].n; if ((st[s] || S.preis[s]) && !['live', 'td'].includes(st[s]?.src)) fromFile(s); } } catch {}
 }
 function fromFile(s) { const x = mk(s), k = FILE.s[s]; x.d = k.d; x.m = new Map(k.m.map(b => [b[0], b])); x.at = k.at; x.px = fhFrisch(x) ? x.fh.p : null; x.src = 'file'; x.err = ''; x.ver++; dirty = true; }
 const asof = s => { const x = st[s], c = calc(s); if (!x || !c || fhFrisch(x) || (x.src !== 'file' && !(x.src === 'snap' && avail && !avail.has(cn(s))))) return ''; const t = new Date((x.at || c.bars[c.bars.length - 1][0] + 900) * 1e3), h = t.toDateString() === new Date().toDateString(); return h ? t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }); };
@@ -336,7 +406,7 @@ async function boot() { // Kursliste und Kerzen laden, klappt auch nachträglich
   if (avail) { await reload(); sortList(); depotAlle(true); alarm(); armed = true; depotNach(); } else await getFile(); // ohne Livekurse wenigstens der letzte Stand der Kursdatei
   booting = false;
 }
-async function reload() { await getFile(); for (const s of new Set(['QQQ', S.sel, 'SPY', ...S.watch, ...depotOffen()])) { try { await load(s); } catch { mk(s).err = 'Laden fehlgeschlagen'; } dirty = true; if (s === S.sel) detail(); if (!vonMarkt(s)) await sleep(140); } }
+async function reload() { await getFile(); for (const s of new Set(['QQQ', S.sel, 'SPY', ...S.watch, ...depotOffen(), ...paOffen()])) { try { await load(s); } catch { mk(s).err = 'Laden fehlgeschlagen'; } dirty = true; if (s === S.sel) detail(); if (!vonMarkt(s)) await sleep(140); } }
 let filling = false;
 async function refresh() { // nach einer Pause fehlende Kerzen nachladen, erst danach wieder Alarm geben
   if (filling || booting) return; if (!avail) return boot(); filling = true; armed = false; await reload(); filling = false; sortList(); depotAlle(true); armed = true; depotNach();
@@ -349,13 +419,14 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('online', () => refresh());
 // ---------- Neue Fassung der Seite: eine offene Seite oder App lädt sich sonst nie von selbst neu ----------
-const FASSUNG = '%FASSUNG%', frei = () => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['tick', 'q', 'gn', 'gk'].some(i => $(i).value.trim()) && Date.now() - hand > 1500;
+const FASSUNG = '%FASSUNG%', frei = () => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['tick', 'q', 'gn', 'gk', 'pai'].some(i => $(i).value.trim()) && Date.now() - hand > 1500;
 async function fassung(selbst) { // selbst = darf ohne Rückfrage neu laden: kurz nach dem Öffnen und nach einer Pause, nie mitten in einer Eingabe und je Fassung nur einmal
   if (!WEB || !/^[0-9a-f]{10}$/.test(FASSUNG)) return; let v = ''; try { const r = await fetch('fassung.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (r.ok) v = String((await r.json()).v); } catch {}
   if (!/^[0-9a-f]{10}$/.test(v)) return; if (v === FASSUNG) { $('neu').hidden = true; return; } let war = v; try { war = sessionStorage.getItem('ay-fassung'); } catch {}
   if (selbst && war !== v && !document.hidden && frei()) { try { sessionStorage.setItem('ay-fassung', v); } catch {} return location.reload(); } $('neu').hidden = false;
 }
 $('neub').addEventListener('click', () => location.reload()); setTimeout(() => fassung(true), 2500); setInterval(() => { if (!document.hidden) fassung(false); }, 3e5);
+setInterval(preisLauf, 2000);
 setInterval(() => { head(); if (dirty && !document.hidden) { dirty = false; rows(); detail(); depotUi(); tbUi(); } if (armed) { alarm(); depotWach(); } }, 1000);
 setInterval(() => { if (armed && !filling && !nachLauf) depotAlle(); }, 5000);
 setInterval(() => { if (ws?.readyState === 1) ws.send('{"method":"ping"}'); if (conn === 'live' && Date.now() - lastMsg > 45000) { conn = 'poll'; ws.close(); } }, 20000);
@@ -400,6 +471,9 @@ async function addStock() {
   } finally { adding = false; $('addb').disabled = false; }
 }
 act('tick', 'addb', addStock);
+act('pai', 'pab', paSetzen); $('paq').addEventListener('click', e => { const b = e.target.closest('button'), q = paStand(eigKey(S.sel)); if (!b || !q) return; const v = b.id === 'pamk' ? marke(S.sel)?.v : q[0] * (1 + b.dataset.p / 100); if (v) $('pai').value = v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }); $('pam').textContent = ''; });
+$('pal').addEventListener('click', e => { const b = e.target.closest('[data-pw]'), s = eigKey(S.sel); if (!b) return; S.preis[s] = S.preis[s].filter((a, i) => i !== +b.dataset.pw); if (!S.preis[s].length) delete S.preis[s]; save(); $('pam').textContent = 'Preisalarm gelöscht.'; paUi(); draw(); });
+$('paz').addEventListener('click', () => { const s = Object.keys(S.preis).find(k => S.preis[k].some(a => a.e && !a.g)); if (!s) return; for (const a of S.preis[s]) if (a.e) a.g = 1; save(); zeigAktie(s); $('pak').scrollIntoView({ block: 'center' }); });
 $('hint').hidden = !(WEB && IOS && !APP && !S.hint); $('hx').addEventListener('click', () => { S.hint = 1; save(); $('hint').hidden = true; });
 try { if (WEB) navigator.serviceWorker?.register('sw.js').catch(() => {}); } catch {} // wirft in abgeschotteten Vorschauen
 $('rs').addEventListener('click', async () => { const neu = STOCKS.filter(s => !S.watch.includes(s)); S.watch = [...STOCKS]; S.mine = [...MINE]; vonIx = ''; S.sel = 'NVDA'; neu.forEach(mk); save(); sortList(); detail(true); say('Die voreingestellte Liste ist wieder da.'); if (avail) for (const s of neu) { try { await load(s); sub(s); } catch {} dirty = true; } });
@@ -551,7 +625,7 @@ const uhr = t => new Date(t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit'
 const TG = { z: 2, zv: 1.5, v: 3, r: { US: 3, DE: 2 } }, WO = n => n < .55 ? ['üblich', 'w0'] : n < 1 ? ['mehr als üblich', 'w1'] : ['Anomalie', 'w2'];
 let MA = null, MS = null, MQ = [], mqT = 0, ML = { neu: [], alt: [] }, marktMehr = false; const PM = {}, ZM = {}, MT = {}; const einmal = (s, g, now) => { const k = s + g, alt = MT[k]; if (alt && now - alt < PL.ruhe) return false; MT[k] = now; return true; }; // dieselbe Aktie in dieselbe Richtung höchstens einmal je Stunde melden
  // MA = markt.json, PM = Kurse der letzten Minuten für Aktien außerhalb der Liste
-async function getMarkt() { try { const r = await fetch('markt.json?' + FILE.t, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) { MA = j; heim = {}; for (const k of ['DAX', 'MDAX', 'SDAX']) for (const s of ixAlle(k)) heim[s] ??= k; } } } catch {} ML = marktListe(); marktUi(); await aktienHolen([...new Set([...S.watch, ...depotOffen()])].filter(vonMarkt)); }
+async function getMarkt() { try { const r = await fetch('markt.json?' + FILE.t, { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.v === 1 && j.s) { MA = j; heim = {}; for (const k of ['DAX', 'MDAX', 'SDAX']) for (const s of ixAlle(k)) heim[s] ??= k; } } } catch {} ML = marktListe(); marktUi(); await aktienHolen([...new Set([...S.watch, ...depotOffen(), ...paOffen()])].filter(vonMarkt)); }
 const staerke = q => { const z = Math.abs(q.z), r = Math.abs(q.r), an = q.vor ? Math.abs(q.r - q.ri) >= PL.vorMin && z >= PL.vorSd : r >= TG.r[q.ex] && (z >= TG.z || (z >= TG.zv && q.v >= TG.v)); return an ? Math.max(1, z / TG.z) : Math.min(.99, z / TG.z); };
 const tagUmsatz = (p, d) => { if (p?.qd !== d) return null; let a = 0, b = 0; p.q.forEach((q, k) => { if (q != null && p.mv[k]) { a += q * p.mv[k]; b += p.mv[k]; } }); return b ? a / b : null; }; // bisheriger Tagesumsatz im Verhältnis zum üblichen
 function qqqBasis() { const T = letzterTag('US'), f = pxLebt('QQQ') && calc('QQQ')?.F.find(f => f.d === T.letzter); return f ? { T, ri: 100 * (st.QQQ.px / f.c - 1), offen: sess().open } : null; }
@@ -602,7 +676,7 @@ function ixOrdnung(k, jetzt) { // erfüllte Regeln, Tagesänderung oder Name. Ne
 }
 function ixZeile(s) {
   const y = ixKey(s), m = MA.s[s + '.DE'], eig = S.watch.includes(y), px = y === s ? pxOf(s) : m?.[2], r = y === s ? chg(s) : m?.[3], q = ixRegel(y), K = need(), a = m ? staerke(ausMarkt(s + '.DE')) : 0, n = m?.[0] || nm(s) || s;
-  return `<tr data-y="${esc(s)}"${S.sel === y ? ' aria-current="true"' : ''}><td><button type="button">${esc(n)}</button><small>${esc(s)}${a >= 1 ? ` <span class="pz${m[4] > 0 ? ' g' : ''}">${pfeil(m[4])} Anomalie</span>` : ''}${eig ? ' deine Aktie' : ''}</small></td><td>${px ? nf(px) : '–'}</td><td class="${r > 0 ? 'g' : r < 0 ? 'r' : ''}">${r == null ? '–' : sg(r) + '\u00a0%'}</td><td>${q ? (q.signal ? `<b class="chip sig">${q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)}</b>` : `${cnt(q)} von ${K.length}`) : AK[y] && AK[y].t === MA.t ? '–' : '…'}</td></tr>`;
+  return `<tr data-y="${esc(s)}"${S.sel === y ? ' aria-current="true"' : ''}><td><button type="button">${esc(n)}</button><small>${esc(s)}${a >= 1 ? ` <span class="pz${m[4] > 0 ? ' g' : ''}">${pfeil(m[4])} Anomalie</span>` : ''}${eig ? ' deine Aktie' : ''}</small></td><td>${px ? nf(px) : '–'}</td><td class="${r > 0 ? 'g' : r < 0 ? 'r' : ''}">${r == null ? '–' : sg(r) + '\u00a0%'}</td><td>${q ? (q.signal ? `<b class="chip sig">${stark(q) ? 'Starkes ' : ''}${q.liveNow ? 'Signal' : 'Signal ' + dt(q.day)}</b>` : `${cnt(q)} von ${K.length}`) : AK[y] && AK[y].t === MA.t ? '–' : '…'}</td></tr>`;
 }
 function ixUi(jetzt) {
   const el = $('ixt'); if (!MA?.x) { setze('ixt', `<p class="mut">${WEB ? 'Die Tabellen für DAX, MDAX, SDAX und TecDAX laden noch.' : 'Die Tabellen für DAX, MDAX, SDAX und TecDAX zeigt nur die Webseite.'}</p>`); return; }
@@ -628,7 +702,7 @@ function detKnopf(s) { const g = gast(s), t = g ? 'In meine Liste' : 'Entfernen'
 function regelStand(s) { // „2 von 4“ für die oben gewählten Regeln und Richtung
   const q = st[s]?.d.length || st[s]?.m.size ? judge(s) : null, N = PN[S.prof] + (S.side > 0 ? '' : ', Leerverkauf'); if (!q) return `<p class="rg mut">${N}: ${AK[s]?.fehlt || (AK[s] && AK[s].t === MA?.t) ? 'nicht prüfbar, Kerzen fehlen' : 'wird geprüft …'}</p>`;
   const z = sess(Date.now(), exOf(s)), K = need(), E = explain(s, q), miss = E.filter(e => e[0] === false).map(e => e[1]), za = zahlen(s), zt = za && (za.warn || za.war) ? za.text.replace(/^Quartalszahlen: kein Termin bekannt\. |^Quartalszahlen: in den nächsten zehn Tagen kein Termin bekannt\. /, '') : '';
-  return `<p class="rg"><span class="dots" aria-hidden="true">${K.map(k => `<i class="${q.c[k] ? 'y' : ''}"></i>`).join('')}</span> <b>${N}: ${q.signal ? 'erfüllt' : `${cnt(q)} von ${K.length}`}</b>${q.signal ? (q.liveNow ? ', Einstieg jetzt' : ` am ${dt(q.day)}`) : vorwarnung(q) ? ', Vorwarnung' : ''}${!q.signal && z.open && q.day < z.d ? ` <span class="mut">Stand ${dt(q.day)}</span>` : ''}${miss.length ? `<br><span class="mut">${miss.length === K.length ? 'Kein Kriterium erfüllt' : `Es fehlt: ${esc(miss.join(', '))}`}</span>` : ''}${zt ? `<br>${esc(zt)}` : ''}</p>`;
+  return `<p class="rg"><span class="dots" aria-hidden="true">${K.map(k => `<i class="${q.c[k] ? 'y' : ''}"></i>`).join('')}</span> <b>${N}: ${q.signal ? (stark(q) ? 'erfüllt, starkes Signal' : 'erfüllt') : `${cnt(q)} von ${K.length}`}</b>${q.signal ? (q.liveNow ? ', Einstieg jetzt' : ` am ${dt(q.day)}`) : vorwarnung(q) ? ', Vorwarnung' : ''}${!q.signal && z.open && q.day < z.d ? ` <span class="mut">Stand ${dt(q.day)}</span>` : ''}${miss.length ? `<br><span class="mut">${miss.length === K.length ? 'Kein Kriterium erfüllt' : `Es fehlt: ${esc(miss.join(', '))}`}</span>` : ''}${zt ? `<br>${esc(zt)}` : ''}</p>`;
 }
 function viertelMarkt(s, now) { // letzte 15 Minuten einer Aktie außerhalb der Liste, sobald die Seite 15 Minuten offen ist
   const p = PU.s[s], z = sess(), h = PM[s], m = z.m - 570 + now % 60 / 60; if (!z.open || !h || m < 15) return null; let b = null; for (const e of h) if (Math.abs(e[0] - now + 900) <= 40 && (!b || Math.abs(e[0] - now + 900) < Math.abs(b[0] - now + 900))) b = e;
@@ -769,7 +843,7 @@ function grundUi() { // Detailansicht: kurze Zeile oben, alle Gründe unter der 
 $('dg').addEventListener('click', () => $('wa').scrollIntoView({ block: 'start' }));
 let pulsMehr = false;
 function pulsListe() {
-  const markt = S.pa !== 'm', L = pulsAlle(markt), heute = L.filter(e => new Date(e.t * 1e3).toDateString() === new Date().toDateString()).length, ab = L.length ? L[L.length - 1].t : 0;
+  const markt = S.preis !== 'm', L = pulsAlle(markt), heute = L.filter(e => new Date(e.t * 1e3).toDateString() === new Date().toDateString()).length, ab = L.length ? L[L.length - 1].t : 0;
   $('ph').textContent = !L.length ? 'Plötzliche Bewegungen' : heute ? `Plötzliche Bewegungen: heute ${heute}` : 'Plötzliche Bewegungen: heute noch keine';
   const Q = k => { const a = L.filter(e => typeof e[k] === 'number' && e[k] !== 0), n = a.length, w = a.filter(e => Math.sign(e[k]) === Math.sign(e.z)).length; return { n, w, p: n ? w / n : null }; }, A = Q('h1'), B = Q('h3'), pz = q => q.n ? nf(100 * q.p, 0) + ' %' : '–', zu = q => q.n ? `lief weiter, ${q.w} von ${q.n}` : 'noch nichts auszuwerten';
   setze('pk', [['Hinweise', L.length, ab ? 'seit ' + new Date(ab * 1e3).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : markt ? 'im ganzen Markt' : 'für deine Liste'], ['Umsatz bestätigt', L.filter(e => e.v >= PL.v).length, `mindestens ${PL.v}-fach üblich`], ['Nach 1 Stunde', pz(A), zu(A)], ['Nach 3 Stunden', pz(B), zu(B)]].map(a => `<div><span>${a[0]}</span><b>${a[1]}</b><span>${a[2]}</span></div>`).join(''));
@@ -819,7 +893,12 @@ function zahlen(s) {
   if (fest && n < 0) return { warn: false, text: `Quartalszahlen: zuletzt am ${tagL(q[0])}` }; const warn = fest ? n <= 7 : n <= 10; // eine Position nach den AY-Regeln läuft bis zu 7 Kalendertage
   return { warn, fest, war, kurz: `Zahlen ${fest ? '' : 'ca. '}${dt(q[0])}`, text: fest ? `Quartalszahlen am ${tagL(q[0])}${wann ? wann + '.' : ''}${war}` : n < 0 ? `Quartalszahlen in diesen Tagen erwartet (Termin nicht bestätigt).${war}` : `Quartalszahlen voraussichtlich um den ${dt(q[0])}${wann} (geschätzt, noch nicht bestätigt).${war}` };
 }
-function zahlenUi(s) { const z = zahlen(s), e = $('qz'); e.hidden = !z; if (!z) return; const h = z.warn ? `<b>Achtung:</b> ${esc(z.text)} Danach springt der Kurs oft über Nacht. Ein Stop schützt davor kaum, weil er erst zum neuen Kurs ausgeführt wird.` : esc(z.text); if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; e.className = 'qz' + (z.warn ? ' an' : ''); } }
+const SEITE = WEB ? new URL('./', location.href).href : 'https://yarayan.github.io/Borsen-Scanner/';
+function kalUi(s) { // Kalenderdatei t/<Kürzel>.ics vom Server. Das iPhone abonniert sie, dann zieht ein verschobener Termin von selbst nach
+  const k = eigKey(s), d = QT?.k && QT.s[k]?.[0], an = !!d && d >= Engine.ny(Date.now() / 1e3, exOf(s)).d, a = $('qk'); $('qkw').hidden = !an; if (!an) return; const u = `${SEITE}t/${k}.ics`, h = IOS ? u.replace(/^https?:/, 'webcal:') : u;
+  if (a.getAttribute('href') !== h) { a.setAttribute('href', h); if (IOS) a.removeAttribute('download'); else a.setAttribute('download', `Quartalszahlen-${kz(k)}.ics`); $('qkt').textContent = IOS ? 'Dein iPhone fragt, ob es den Kalender abonnieren soll. Verschiebt sich der Termin, zieht er von selbst nach.' : 'Lädt eine Kalenderdatei zum Öffnen.'; }
+}
+function zahlenUi(s) { kalUi(s); const z = zahlen(s), e = $('qz'); e.hidden = !z; if (!z) return; const h = z.warn ? `<b>Achtung:</b> ${esc(z.text)} Danach springt der Kurs oft über Nacht. Ein Stop schützt davor kaum, weil er erst zum neuen Kurs ausgeführt wird.` : esc(z.text); if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; e.className = 'qz' + (z.warn ? ' an' : ''); } }
 
 // ---------- Handelstagebuch: echte Käufe und Verkäufe, nur in diesem Browser gespeichert ----------
 // Eintrag: s Kürzel, w Währung, d Kaufdatum, n Stück, k Kaufkurs, g Gebühr; nach dem Verkauf vd, vk, vg
@@ -855,7 +934,7 @@ function tbOk() {
     const rest = alt.n - n; let z = alt; if (rest > alt.n * 1e-7) { const gt = alt.g * n / alt.n; TB.t.push(z = { ...alt, id: id(), n, g: gt, ...V }); alt.n = +rest.toFixed(8); alt.g -= gt; } else Object.assign(alt, V); TB.g = V.vg;
     sagt = `Verkauf eingetragen: ${stk(n)} Stück ${kz(s)} zu ${nf(V.vk)} ${w}, Ergebnis ${geld(tbErg(z), w)}.`; }
   else if (alt) { Object.assign(alt, { s, d, n, k, g, w }, V); sagt = `${kz(s)} geändert.`; } else { TB.t.push({ id: id(), s, d, n, k, g, w }); TB.g = g; TB.w = w; sagt = `Kauf eingetragen: ${stk(n)} Stück ${kz(s)} zu ${nf(k)} ${w}.`; }
-  if (tbSave()) toast(sagt); tbForm('neu'); tbUi();
+  if (tbSave()) toast(sagt); tbForm('neu'); tbUi(); draw();
 }
 function tbUi() {
   const auf = TB.t.filter(t => !t.vd).sort((a, b) => a.d < b.d ? 1 : -1), zu = TB.t.filter(t => t.vd).sort((a, b) => a.vd < b.vd ? 1 : a.vd > b.vd ? -1 : 0), W = [...new Set(TB.t.map(t => t.w))], H = W.length === 1 ? W[0] : '€', C = (x, t) => um(x, t.w, H), summe = (L, f) => L.reduce((a, t) => { const v = f(t); return a == null || v == null ? null : a + v; }, 0);
@@ -878,7 +957,7 @@ function tbUi() {
 G('ok').addEventListener('click', tbOk); G('ab').addEventListener('click', () => tbForm('neu')); G('f').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); tbOk(); } });
 G('s').addEventListener('change', () => { const s = tbKz(G('s').value); if (s) G('s').value = s; if (!TB.w && s) G('w').value = cur(s); });
 $('tagebuch').addEventListener('click', e => { const b = e.target.closest('[data-a]'), t = b && TB.t.find(x => x.id === b.dataset.i); if (!t) return;
-  if (b.dataset.a === 'weg') { if (tbWeg !== t.id) { tbWeg = t.id; tbUi(); setTimeout(() => { if (tbWeg === t.id) { tbWeg = null; tbUi(); } }, 6000); return; } tbWeg = null; TB.t = TB.t.filter(x => x !== t); if (tbM.id === t.id) tbForm('neu'); tbSave(); tbUi(); return toast(`Eintrag ${kz(t.s)} gelöscht.`); }
+  if (b.dataset.a === 'weg') { if (tbWeg !== t.id) { tbWeg = t.id; tbUi(); setTimeout(() => { if (tbWeg === t.id) { tbWeg = null; tbUi(); } }, 6000); return; } tbWeg = null; TB.t = TB.t.filter(x => x !== t); if (tbM.id === t.id) tbForm('neu'); tbSave(); tbUi(); draw(); return toast(`Eintrag ${kz(t.s)} gelöscht.`); }
   tbForm(b.dataset.a === 'vk' ? 'verkauf' : 'aendern', t); G('f').scrollIntoView({ block: 'center' }); });
 $('gneu').addEventListener('click', () => { const s = S.sel, t = { s }, w = TB.w || cur(s), p = tbKurs({ s, w }); tbForm('neu', { ...t, w, k: p ? Math.round(p * 100) / 100 : null }); G('f').scrollIntoView({ block: 'center' }); });
 // Sichern und Einlesen: eine CSV-Datei, die auch Excel öffnet
@@ -894,7 +973,7 @@ $('gfi').addEventListener('change', async () => {
   if (!/^Aktie/.test(L[0] || '')) return toast('Diese Datei ist kein gesichertes Handelstagebuch.'); const key = t => [t.s, t.d, t.n, t.k, t.w, t.vd || '', t.vk || ''].join('|'), da = new Set(TB.t.map(key)); let neu = 0, doppelt = 0, falsch = 0;
   for (const z of L.slice(1)) { const [s, d, n, k, w, g, vd, vk, vg] = z.split(tr).map(x => x.trim().replace(/^"|"$/g, '')), t = { s: resolve(s || '').slice(0, 12), d: D(d || ''), n: zahl(n), k: zahl(k), w: w === '€' ? '€' : '$', g: g ? zahl(g) : 0 }; if (vd) Object.assign(t, { vd: D(vd), vk: zahl(vk), vg: vg ? zahl(vg) : 0 });
     if (!t.s || !t.d || !(t.n > 0) || !(t.k > 0) || !(t.g >= 0) || (vd && (!t.vd || t.vd < t.d || !(t.vk > 0) || !(t.vg >= 0)))) { falsch++; continue; } if (da.has(key(t))) { doppelt++; continue; } da.add(key(t)); TB.t.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...t }); neu++; }
-  if (neu) tbSave(); tbUi(); toast(`${neu} ${neu === 1 ? 'Eintrag' : 'Einträge'} eingelesen${doppelt ? `, ${doppelt} schon vorhanden` : ''}${falsch ? `, ${falsch} Zeilen nicht lesbar` : ''}.`);
+  if (neu) tbSave(); tbUi(); draw(); toast(`${neu} ${neu === 1 ? 'Eintrag' : 'Einträge'} eingelesen${doppelt ? `, ${doppelt} schon vorhanden` : ''}${falsch ? `, ${falsch} Zeilen nicht lesbar` : ''}.`);
 });
 tbForm('neu');
 
