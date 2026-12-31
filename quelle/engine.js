@@ -8,8 +8,8 @@ const Engine = (() => {
     if (!v) { const p = {}; for (const x of E.fmt.formatToParts(new Date(k * 9e5))) p[x.type] = x.value; v = { d: `${p.year}-${p.month}-${p.day}`, m: +p.hour * 60 + +p.minute, w: p.weekday }; E.cache.set(k, v); }
     return { d: v.d, w: v.w, m: v.m + Math.floor((sec - k * 900) / 60) };
   }
-  // AY-Regeln: gelten für die Seite und für die Mitteilungen aufs Handy (melden.mjs). Tagesspanne, Index und Sturz in %, reihe in Tagen, tief, dreh, stopAdr und ziel in üblichen Tagesspannen
-  const AY = { tief: 2.5, ixab: .3, ix5: 1, ixmuss: true, dreh: .2, minAdr: 2, market: false, stopAdr: 3, part: 100, ziel: 1, trail: 0, s5: true, days: 6, maxPos: 10, sturz: 15, reihe: 3 };
+  // AY-Regeln: gelten für die Seite und für die Mitteilungen aufs Handy (melden.mjs). Tagesspanne, Index und Sturz in %, reihe in Tagen, dreh, stopAdr und ziel in üblichen Tagesspannen
+  const AY = { ixab: .3, ix5: 1, ixmuss: true, dreh: .2, minAdr: 2, market: false, stopAdr: 3, part: 100, ziel: 1, trail: 0, s5: true, days: 6, maxPos: 10, sturz: 15, reihe: 3 };
   const DEF = { minAdr: 5, stopAdr: 0.5, stopMax: 5, risk: 0.3, maxPos: 25, part: 15, partR: 3, trail: 9, market: true, lastEntry: 930, orMin: 15, stopMode: 'lod', slip: 0.05, loose: false };
 
   function features(daily) { // je Tag: EMA 9/21/50, ADR20, Tief und Hoch der letzten 50 und 5 Tage, jeweils inkl. dieses Tages; dn, up = Tage in Folge mit tieferem oder höherem Schluss; s4 = Schnitt der letzten 4 Schlüsse
@@ -23,28 +23,25 @@ const Engine = (() => {
     });
     return out;
   }
-  // Rücksetzer kaufen (AY-Regeln): P.tief übliche Tagesspannen unter dem Hoch der letzten 5 Tage,
-  // dazu heftig gefallen: mindestens P.sturz % unter diesem Hoch oder heute den P.reihe-ten Tag in Folge tiefer,
+  // Rücksetzer kaufen (AY-Regeln): heftig gefallen, also mindestens P.sturz % unter dem Hoch der letzten 5 Tage oder heute den P.reihe-ten Tag in Folge tiefer,
   // erste Erholung vom Tagestief. index = der eigene Index mindestens P.ixab % unter seinem letzten Schluss und P.ix5 % unter dem vor 5 Handelstagen, zählt nur mit P.ixmuss.
   // im, i5 = Index gegen Vortag und gegen den Schluss vor 5 Handelstagen in %. Verkauf per Limit P.ziel Tagesspannen über dem Einstieg
   const unter = (s, x, g) => x != null && s * Math.round(x * 100) <= -Math.round(g * 100);
-  // Kurs, ab dem beide Bedingungen zum Rücksetzer erfüllt sind. f = Merkmale des Vortags
+  // Kaufmarke: der Kurs, ab dem die Aktie als heftig gefallen gilt. f = Merkmale des Vortags
   function marke(f, P, s = 1) {
-    const ref = s > 0 ? f.hi5 : f.lo5, a = P.tief * f.adr, tief = ref * (1 - s * a / 100); if (!P.sturz || a >= P.sturz) return tief;
-    const sturz = ref * (1 - s * P.sturz / 100), n = s > 0 ? f.dn : f.up; if (n < P.reihe - 1) return sturz;
-    const knapp = f.c * (1 - s * 1e-4), reihe = s * (tief - knapp) < 0 ? tief : knapp; return s * (reihe - sturz) > 0 ? reihe : sturz; // in Folge gefallen: Es genügt jeder Kurs unter dem letzten Schluss
+    const sturz = (s > 0 ? f.hi5 : f.lo5) * (1 - s * P.sturz / 100), knapp = f.c * (1 - s * 1e-4); return (s > 0 ? f.dn : f.up) >= P.reihe - 1 && s * (knapp - sturz) > 0 ? knapp : sturz; // in Folge gefallen: Es genügt jeder Kurs unter dem letzten Schluss
   }
   function dip(f, bars, side, P, px, im, i5) {
-    const s = side, far = b => s > 0 ? b[3] : b[2], live = bars.length > 0, price = px ?? (live ? bars[bars.length - 1][4] : f.c), a = f.adr / 100, index = unter(s, im, P.ixab) && (!P.ix5 || unter(s, i5, P.ix5)), ref = s > 0 ? f.hi5 : f.lo5, lvl = ref * (1 - s * P.tief * a);
+    const s = side, far = b => s > 0 ? b[3] : b[2], live = bars.length > 0, price = px ?? (live ? bars[bars.length - 1][4] : f.c), a = f.adr / 100, index = unter(s, im, P.ixab) && (!P.ix5 || unter(s, i5, P.ix5)), ref = s > 0 ? f.hi5 : f.lo5;
     let ext = null; for (const b of bars) ext = ext == null || s * (far(b) - ext) < 0 ? far(b) : ext; if (live && px != null && s * (px - ext) < 0) ext = px;
     const turn = live ? ext * (1 + s * P.dreh * a) : null, stop = live ? price * (1 - s * P.stopAdr * a) : null, sturz = 100 * s * (1 - price / ref), reihe = live && s * (price - f.c) < 0 ? (s > 0 ? f.dn : f.up) + 1 : 0, c = {
-      spanne: f.adr >= P.minAdr, fall: live && s * (price - lvl) <= 0, ...(P.sturz ? { heftig: live && (sturz >= P.sturz || reihe >= P.reihe) } : {}), ...(P.ixmuss ? { index } : {}) };
-    c.dreh = c.fall && bars.length > 1 && s * (price - turn) >= 0; // erst nach der ersten Kerze und nur, solange der Kurs noch jenseits der Marke steht
-    return { c, n: Object.values(c).filter(Boolean).length, signal: Object.values(c).every(Boolean), price, stop, index, width: live ? 100 * P.stopAdr * a : null, maxW: 100 * P.stopAdr * a, orLvl: null, lvl, gilt: marke(f, P, s), sturz, reihe, lname: null, side, live, f, target: live && P.ziel ? price * (1 + s * P.ziel * a) : null, ref, ext, turn, tage: s * (ref - price) / (ref * a) };
+      spanne: f.adr >= P.minAdr, heftig: live && (sturz >= P.sturz || reihe >= P.reihe), ...(P.ixmuss ? { index } : {}) };
+    c.dreh = c.heftig && bars.length > 1 && s * (price - turn) >= 0; // erst nach der ersten Kerze und nur, solange der Kurs noch jenseits der Kaufmarke steht
+    return { c, n: Object.values(c).filter(Boolean).length, signal: Object.values(c).every(Boolean), price, stop, index, width: live ? 100 * P.stopAdr * a : null, maxW: 100 * P.stopAdr * a, orLvl: null, lvl: null, gilt: marke(f, P, s), sturz, reihe, lname: null, side, live, f, target: live && P.ziel ? price * (1 + s * P.ziel * a) : null, ref, ext, turn, tage: s * (ref - price) / (ref * a) };
   }
   // f = Merkmale des Vortags, bars = heutige 15-Min-Kerzen bis jetzt, side = +1 Long / -1 Short
   function check(f, bars, mkt, side, P, px, rs, im, i5) { // rs = Vorsprung der Aktie vor ihrem Index in 3 Monaten
-    if (P.tief) return dip(f, bars, side, P, px, im, i5);
+    if (P.sturz) return dip(f, bars, side, P, px, im, i5);
     const s = side, far = b => s > 0 ? b[3] : b[2], near = b => s > 0 ? b[2] : b[3];
     const price = px ?? (bars.length ? bars[bars.length - 1][4] : f.c);
     let ext = null; for (const b of bars) ext = ext == null || s * (far(b) - ext) < 0 ? far(b) : ext;
