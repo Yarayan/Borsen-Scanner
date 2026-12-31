@@ -171,6 +171,10 @@ const Engine = (() => {
     if (!Array.isArray(e) || !(jetzt - e[1] < 2 * 86400)) return { art: 'offen' }; const L = (e[3] || []).filter(n => Array.isArray(n) && jetzt - n[0] < 6 * 86400 && n[5] !== 'Branche' && n[5] !== 'Gesamtmarkt' && /^https:/.test(n[3])).sort((a, b) => b[0] - a[0]);
     const x = L.find(n => n[5] && (n[6] < 0 || (UEBEL.test(n[5]) && n[6] <= 0))); return x ? { art: 'schlecht', n: x } : L.length ? { art: 'neu', n: L[0] } : { art: 'keine' };
   }
-  return { meldung, marke, gang, ny, EX, dayEnd, DEF, AY, features, check, splitDays, mergeDaily, backtest, stats, account, rel, walk };
+  // Vergleichsindex der US-Aktien: Mitglieder des Nasdaq 100, Stand 21.12.2026
+  const NDX = new Set('AAPL ABNB ADBE ADI ADP ADSK AEP ALAB AMAT AMD AMGN AMZN ANT APP ARM ASML AVGO AXON BKNG BKR CCEP CDNS CEG CMCSA COST CPRT CRWD CSCO CSX CTAS DASH DDOG EXC FANG FAST FER FTNT GEHC GILD GM GOOG GOOGL HLT HON HONA IDXX INTC INTU ISRG KDP KLAC KMB LIN LITE LRCX MAR MDLN MDLZ MELI META MNST MPWR MRNA MRVL MSFT MSTR MU NBIS NFLX NVDA NXPI ORLY PANW PAYX PCAR PDD PEP PLTR PYPL QCOM REGN RKLB ROP ROST SBUX SHOP SNDK SNPS SPCX STX TER TMUS TRI TSLA TTWO TXN VRTX WDAY WDC WMT XEL'.split(' '));
+  const R1K = new Set(['IONQ', 'AAOI', 'CRDO', 'CRWV']); // im Russell 1000, aber weder im Nasdaq 100 noch im S&P 500. Alle übrigen US-Aktien: S&P 500 als breiter Markt
+  const heimUS = s => R1K.has(s) ? 'IWB' : NDX.has(s) ? 'QQQ' : 'SPY';
+  return { NDX, R1K, heimUS, meldung, marke, gang, ny, EX, dayEnd, DEF, AY, features, check, splitDays, mergeDaily, backtest, stats, account, rel, walk };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
