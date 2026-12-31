@@ -22,18 +22,20 @@ const Engine = (() => {
     return out;
   }
   // Rücksetzer kaufen (AY-Regeln): P.tief übliche Tagesspannen unter dem Hoch der letzten 5 Tage,
-  // der eigene Index mindestens P.ixab % unter seinem letzten Schluss, erste Erholung vom Tagestief. im = Index gegen Vortag in %
-  function dip(f, bars, side, P, px, im) {
+  // der eigene Index mindestens P.ixab % unter seinem letzten Schluss und P.ix5 % unter dem vor 5 Handelstagen, erste Erholung vom Tagestief.
+  // im, i5 = Index gegen Vortag und gegen den Schluss vor 5 Handelstagen in %. Verkauf per Limit P.ziel Tagesspannen über dem Einstieg
+  const unter = (s, x, g) => x != null && s * Math.round(x * 100) <= -Math.round(g * 100);
+  function dip(f, bars, side, P, px, im, i5) {
     const s = side, far = b => s > 0 ? b[3] : b[2], live = bars.length > 0, price = px ?? (live ? bars[bars.length - 1][4] : f.c), a = f.adr / 100, ref = s > 0 ? f.hi5 : f.lo5, lvl = ref * (1 - s * P.tief * a);
     let ext = null; for (const b of bars) ext = ext == null || s * (far(b) - ext) < 0 ? far(b) : ext; if (live && px != null && s * (px - ext) < 0) ext = px;
     const turn = live ? ext * (1 + s * P.dreh * a) : null, stop = live ? price * (1 - s * P.stopAdr * a) : null, c = {
-      spanne: f.adr >= P.minAdr, fall: live && s * (price - lvl) <= 0, index: im != null && s * Math.round(im * 100) <= -Math.round(P.ixab * 100) };
+      spanne: f.adr >= P.minAdr, fall: live && s * (price - lvl) <= 0, index: unter(s, im, P.ixab) && (!P.ix5 || unter(s, i5, P.ix5)) };
     c.dreh = c.fall && bars.length > 1 && s * (price - turn) >= 0; // erst nach der ersten Kerze und nur, solange der Kurs noch jenseits der Marke steht
-    return { c, n: Object.values(c).filter(Boolean).length, signal: Object.values(c).every(Boolean), price, stop, width: live ? 100 * P.stopAdr * a : null, maxW: 100 * P.stopAdr * a, orLvl: null, lvl, lname: null, side, live, f, target: null, ref, ext, turn, tage: s * (ref - price) / (ref * a) };
+    return { c, n: Object.values(c).filter(Boolean).length, signal: Object.values(c).every(Boolean), price, stop, width: live ? 100 * P.stopAdr * a : null, maxW: 100 * P.stopAdr * a, orLvl: null, lvl, lname: null, side, live, f, target: live && P.ziel ? price * (1 + s * P.ziel * a) : null, ref, ext, turn, tage: s * (ref - price) / (ref * a) };
   }
   // f = Merkmale des Vortags, bars = heutige 15-Min-Kerzen bis jetzt, side = +1 Long / -1 Short
-  function check(f, bars, mkt, side, P, px, rs, im) { // rs = Vorsprung der Aktie vor ihrem Index in 3 Monaten
-    if (P.tief) return dip(f, bars, side, P, px, im);
+  function check(f, bars, mkt, side, P, px, rs, im, i5) { // rs = Vorsprung der Aktie vor ihrem Index in 3 Monaten
+    if (P.tief) return dip(f, bars, side, P, px, im, i5);
     const s = side, far = b => s > 0 ? b[3] : b[2], near = b => s > 0 ? b[2] : b[3];
     const price = px ?? (bars.length ? bars[bars.length - 1][4] : f.c);
     let ext = null; for (const b of bars) ext = ext == null || s * (far(b) - ext) < 0 ? far(b) : ext;
@@ -85,12 +87,12 @@ const Engine = (() => {
   }
 
   const takt = b => { let m = 3600; for (let i = 1; i < b.length; i++) m = Math.min(m, b[i][0] - b[i - 1][0]); return b.length > 1 ? m : 900; }; // Kerzenlänge in Sekunden
-  // Gang eines Index: (Tag, Zeitpunkt) -> Stand gegen den letzten Schluss davor in %, nur mit Kursen, die da schon feststanden. Ohne Zeitpunkt: letzter Stand des Tages
+  // Gang eines Index: (Tag, Zeitpunkt, n) -> Stand gegen den n-ten Schluss davor in % (n = 1: Vortag), nur mit Kursen, die da schon feststanden. Ohne Zeitpunkt: letzter Stand des Tages
   // enden = [[Ende der Kerze, Schluss], …], schluss = [[Tag, …, Schluss], …], beides aufsteigend
   function gang(enden, schluss, ex = 'US') {
     const T = new Map(), tag = new Map(schluss.map((x, i) => [x[0], i])); for (const e of enden) { const d = ny(e[0] - 1, ex).d; T.has(d) ? T.get(d).push(e) : T.set(d, [e]); }
-    return (d, t) => { const L = T.get(d); if (!L) return null; let p = t == null ? L[L.length - 1][1] : null; if (t != null) for (const e of L) { if (e[0] > t) break; if (t - e[0] < 3600) p = e[1]; } if (p == null) return null;
-      let i = tag.get(d); if (i == null) i = upTo(schluss, d) + 1; const v = schluss[i - 1]; return v ? 100 * (p / v[v.length - 1] - 1) : null; };
+    return (d, t, n = 1) => { const L = T.get(d); if (!L) return null; let p = t == null ? L[L.length - 1][1] : null; if (t != null) for (const e of L) { if (e[0] > t) break; if (t - e[0] < 3600) p = e[1]; } if (p == null) return null;
+      let i = tag.get(d); if (i == null) i = upTo(schluss, d) + 1; const v = schluss[i - n]; return v ? 100 * (p / v[v.length - 1] - 1) : null; };
   }
   // Eine Aktie Kerze für Kerze durchgehen. z = Zustand (offene Position, letzte Kerze, letzter abgeschlossener Tag), damit das
   // Übungsdepot später genau dort weitermacht, wo es aufgehört hat. o.offen = heutiger Tag, dessen Schlusskurs noch nicht feststeht
@@ -103,16 +105,16 @@ const Engine = (() => {
       if (!bars) { // nur Tageskerze bekannt (lange nicht geöffnet): offene Position damit weiterführen, keine neuen Käufe
         if (d === o.offen) break; if (!z.pos) { z.day = d; continue; } const b = daily[i], p = z.pos, t = o.ende(d); if (d === p.d) { z.day = d; continue; }
         if (s * (far(b) - p.stop) <= 0) { close(s * (b[1] - p.stop) < 0 ? b[1] : p.stop, t, 'Stop'); z.day = d; continue; }
-        if (P.part && !p.partDone && s * (near(b) - p.target) >= 0) teil(d);
+        if (P.part && !p.partDone && s * (near(b) - p.target) >= 0) { teil(d, b); if (P.part === 100) { close(p.target, t, 'Ziel erreicht'); z.day = d; continue; } }
       } else for (let k = 0; k < bars.length; k++) {
         const b = bars[k]; if (z.last && b[0] <= z.last) continue; z.last = b[0]; const pos = z.pos;
         if (pos) {
           if (s * (far(b) - pos.stop) <= 0) { close(s * (b[1] - pos.stop) < 0 ? b[1] : pos.stop, b[0], 'Stop'); continue; }
-          if (P.part && !pos.partDone && s * (near(b) - pos.target) >= 0) { teil(d); if (P.part === 100) { close(pos.target, b[0] + (bars[1] ? bars[1][0] - bars[0][0] : 900), 'Ziel erreicht'); continue; } }
+          if (P.part && !pos.partDone && s * (near(b) - pos.target) >= 0) { teil(d, b); if (P.part === 100) { close(pos.target, b[0] + (bars[1] ? bars[1][0] - bars[0][0] : 900), 'Ziel erreicht'); continue; } }
           const r = s * (near(b) - pos.entry) / pos.R; if (r > pos.mfe) pos.mfe = r;
         } else if (z.ein !== d && d >= from && k >= 1 && ny(b[0], ex).m + 15 <= late) {
-          const q = check(f, bars.slice(0, k + 1), mk(d), s, P, undefined, R?.[i - 1], D.im?.(d, b[0] + takt(bars)));
-          if (q.signal) { const e = q.price * (1 + s * P.slip / 100), p = z.pos = { sym, side: s, t: b[0] + 900, d, entry: e, stop: q.stop, R: Math.abs(e - q.stop), left: 1, r: 0, mfe: 0, lname: q.lname, width: 100 * Math.abs(e - q.stop) / e }; p.target = P.pct ? e * (1 + s * P.pct / 100) : e + s * P.partR * p.R; p.n = 0; z.ein = d; }
+          const q = check(f, bars.slice(0, k + 1), mk(d), s, P, undefined, R?.[i - 1], D.im?.(d, b[0] + takt(bars)), P.ix5 ? D.im?.(d, b[0] + takt(bars), 5) : null);
+          if (q.signal) { const e = q.price * (1 + s * P.slip / 100), p = z.pos = { sym, side: s, t: b[0] + 900, d, entry: e, stop: q.stop, R: Math.abs(e - q.stop), left: 1, r: 0, mfe: 0, lname: q.lname, width: 100 * Math.abs(e - q.stop) / e }; p.target = P.pct ? e * (1 + s * P.pct / 100) : P.ziel ? e * (1 + s * P.ziel * f.adr / 100) : e + s * P.partR * p.R; p.n = 0; z.ein = d; }
         }
       }
       if (d === o.offen) break; z.day = d; const p = z.pos; if (!p) continue;
@@ -123,7 +125,7 @@ const Engine = (() => {
       const n = P.trail === 50 ? 50 : P.trail === 9 && p.over9 ? 9 : 21, e = n === 50 ? (s > 0 ? f.lo50 : f.hi50) : n === 9 ? today.e9 : today.e21; // 50 = Tief der 50 Tage davor
       if (P.trail && s * (today.c - e) < 0) close(today.c, te, 'Schluss ' + (s > 0 ? 'unter ' : 'über ') + (n === 50 ? '50-Tage-' + (s > 0 ? 'Tief' : 'Hoch') : 'EMA ' + n));
     }
-    function teil(d) { const p = z.pos; p.partDone = true; p.pd = d; p.pg = P.part / 100 * s * (p.target / p.entry - 1); p.r += P.part / 100 * s * (p.target - p.entry) / p.R; p.left = 1 - P.part / 100; }
+    function teil(d, b) { const p = z.pos; if (P.ziel && s * (b[1] - p.target) > 0) p.target = b[1]; p.partDone = true; p.pd = d; p.pg = P.part / 100 * s * (p.target / p.entry - 1); p.r += P.part / 100 * s * (p.target - p.entry) / p.R; p.left = 1 - P.part / 100; }
     return z;
   }
   const fin = (p, px, P) => { p.r += p.left * p.side * (px * (1 - p.side * P.slip / 100) - p.entry) / p.R; p.exit = px; p.t2 = null; p.why = 'offen'; return p; };
