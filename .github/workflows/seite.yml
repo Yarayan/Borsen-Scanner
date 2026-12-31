@@ -54,6 +54,12 @@ jobs:
         uses: actions/configure-pages@v6
       - name: Kurse für IONQ, TUI und die Indizes holen
         run: node kurse.mjs site/kurse.json "${{ steps.p.outputs.base_url }}/kurse.json"
+      - name: Kaufsignale deutscher Aktien aufs Handy schicken
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+        run: node melden.mjs site "${{ steps.p.outputs.base_url }}/signale.json"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

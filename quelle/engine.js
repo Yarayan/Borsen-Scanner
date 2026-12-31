@@ -8,6 +8,8 @@ const Engine = (() => {
     if (!v) { const p = {}; for (const x of E.fmt.formatToParts(new Date(k * 9e5))) p[x.type] = x.value; v = { d: `${p.year}-${p.month}-${p.day}`, m: +p.hour * 60 + +p.minute, w: p.weekday }; E.cache.set(k, v); }
     return { d: v.d, w: v.w, m: v.m + Math.floor((sec - k * 900) / 60) };
   }
+  // AY-Regeln: gelten für die Seite und für die Mitteilungen aufs Handy (melden.mjs). Tagesspanne und Index in %, tief, dreh, stopAdr und ziel in üblichen Tagesspannen
+  const AY = { tief: 2.5, ixab: .3, ix5: 1, dreh: .2, minAdr: 4, market: false, stopAdr: 3, part: 100, ziel: 1, trail: 0, s5: true, days: 6, maxPos: 10 };
   const DEF = { minAdr: 5, stopAdr: 0.5, stopMax: 5, risk: 0.3, maxPos: 25, part: 15, partR: 3, trail: 9, market: true, lastEntry: 930, orMin: 15, stopMode: 'lod', slip: 0.05, loose: false };
 
   function features(daily) { // je Tag: EMA 9/21/50, ADR20, Tief und Hoch der letzten 50 und 5 Tage, jeweils inkl. dieses Tages; s4 = Schnitt der letzten 4 Schlüsse
@@ -155,6 +157,6 @@ const Engine = (() => {
     }
     for (const { t, sz } of op) cash += sz * t.width / 100 * t.r; return { ret: 100 * (cash - 1), dd: 100 * dd, taken };
   }
-  return { gang, ny, EX, dayEnd, DEF, features, check, splitDays, mergeDaily, backtest, stats, account, rel, walk };
+  return { gang, ny, EX, dayEnd, DEF, AY, features, check, splitDays, mergeDaily, backtest, stats, account, rel, walk };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
