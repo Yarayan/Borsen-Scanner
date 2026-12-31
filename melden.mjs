@@ -3,6 +3,7 @@
 // Der Themenname ist wie ein Passwort: Er steht nur als Secret NTFY_THEMA in den Einstellungen des Projekts, nie im Code.
 // signale.json merkt sich, was schon verschickt wurde: je Aktie und Tag höchstens eine Mitteilung. Scheitert danach das Veröffentlichen,
 // fehlt dieser Vermerk. Deshalb fragt das Skript vor dem Verschicken zusätzlich bei ntfy nach, was dort in den letzten zwölf Stunden ankam.
+// Aus den USA kommen höchstens fünf Aktien am Tag, siehe auswahl(). Deutsche Signale kommen alle.
 // Aufruf: node melden.mjs <Ordner mit kurse.json, markt.json, termine.json, puls.json, gruende.json, erklaerung.json und a/> <Adresse der bisherigen signale.json>
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -46,6 +47,17 @@ export async function suche(ordner, jetzt) {
   }
   return aus;
 }
+// Welche US-Signale aufs Handy kommen: mindestens 10 % unter dem 5-Tage-Hoch, der stärkste Rückgang zuerst, Aktien mit womöglich schlechter Nachricht zuletzt.
+// Im Test brachten die fünf mit dem stärksten Rückgang mehr als alle zusammen. Die Mindestgrenze hält Plätze frei, denn Signale kommen über den Tag verteilt.
+// Wer hier durchfällt, wird nicht vermerkt und kann später am Tag noch gemeldet werden
+export const USA = { platz: 5, tief: 10 };
+export const tiefGenug = x => x.ex !== 'US' || x.sturz >= USA.tief;
+export function auswahl(L, schon) { // schon = heute bereits gemeldete US-Aktien
+  const schlecht = x => x.neu?.art === 'schlecht', U = L.filter(x => x.ex === 'US' && tiefGenug(x)).sort((a, b) => schlecht(a) - schlecht(b) || b.sturz - a.sturz).slice(0, Math.max(0, USA.platz - schon));
+  if (U.length && schon + U.length >= USA.platz) U.at(-1).voll = true; return [...L.filter(x => x.ex !== 'US'), ...U];
+}
+const usHeute = (stand, M, tag) => Math.max(stand.L.filter(y => y[1] === tag && !/\.DE$/.test(y[0])).length, // aus signale.json oder, falls die Datei nicht veröffentlicht wurde, aus den Mitteilungen selbst
+  M.filter(m => m.d === tag).reduce((n, m) => n + (+/^(\d+) Kaufsignale bei US-Aktien/.exec(m.title)?.[1] || (/^Kaufsignal: /.test(m.title) && /^Kaufen um [\d.,]+ \$/.test(m.message) ? 1 : 0)), 0));
 const zahlen = x => x.zahlen ? `Achtung: Quartalszahlen ${x.zahlen[1] ? 'am' : 'voraussichtlich um den'} ${tagL(x.zahlen[0])}\n` : '';
 // Meldungen, die älter als 45 Minuten geprüft sind, für die gefundenen Aktien neu holen. Gelingt das nicht, zählt der letzte Stand
 export async function meldungen(L, ordner, jetzt) {
@@ -61,9 +73,9 @@ export function texte(L, jetzt) { // je Land bis drei Signale einzeln, sonst ein
   return ['DE', 'US'].flatMap(ex => land(L.filter(x => x.ex === ex), ex, jetzt));
 }
 function land(L, ex, jetzt) {
-  const n = Engine.ny(jetzt, ex), zu = n.m >= Engine.dayEnd(n.d, ex) ? (ex === 'US' ? ' Die Wall Street hat schon geschlossen.' : ' Xetra hat schon geschlossen.') : ''; if (!L.length) return [];
-  if (L.length <= 3) return L.map(x => ({ um: [x], title: titel(x), ...(x.neu?.n ? { actions: [{ action: 'view', label: 'Meldung öffnen', url: x.neu.n[3] }] } : {}), message: `Kaufen um ${geld(x.p, x)}, gilt bis ${geld(x.bis, x)}\nVerkaufen per Limit bei ${geld(x.ziel, x)} (${sg(100 * (x.ziel / x.p - 1))} %)\nNotfall-Stop ${geld(x.stop, x)}\nSpätestens verkaufen am ${tagL(x.ende)}\n${zahlen(x)}${meldung(x)}${heftig(x)}${x.im == null || x.i5 == null ? '' : `${x.ix} heute ${sg(x.im)} %, in 5 Tagen ${sg(x.i5)} %\n`}Kurs von ${uhr(x.at)} Uhr, verzögert: vor dem Kauf prüfen.${zu}` }));
-  const Z = L.slice(0, 12); return [{ um: L, title: `${L.length} Kaufsignale bei ${ex === 'US' ? 'US-Aktien' : 'deutschen Aktien'}`, message: `${Z.map(x => `${x.name}: ${geld(x.p, x)}, Limit ${geld(x.ziel, x)}, Stop ${geld(x.stop, x)}${x.zahlen ? ', Zahlen am ' + tagL(x.zahlen[0]) : ''}${x.neu?.art === 'schlecht' ? ', Achtung: ' + x.neu.n[5] : ''}`).join('\n')}${L.length > 12 ? `\nund ${L.length - 12} weitere auf der Seite` : ''}\nSpätestens verkaufen am ${tagL(L[0].ende)} Oben steht die größte Tagesspanne. So viele Käufe an einem Tag sind fast eine einzige Wette.\nKurse von ${uhr(Math.min(...L.map(x => x.at)))} Uhr, verzögert: vor dem Kauf prüfen.${zu}` }];
+  const n = Engine.ny(jetzt, ex), voll = L.some(x => x.voll) ? `\nDas waren die ${USA.platz} US-Aktien für heute. Weitere Signale stehen nur auf der Seite.` : '', zu = n.m >= Engine.dayEnd(n.d, ex) ? (ex === 'US' ? ' Die Wall Street hat schon geschlossen.' : ' Xetra hat schon geschlossen.') : ''; if (!L.length) return [];
+  if (L.length <= 3) return L.map(x => ({ um: [x], title: titel(x), ...(x.neu?.n ? { actions: [{ action: 'view', label: 'Meldung öffnen', url: x.neu.n[3] }] } : {}), message: `Kaufen um ${geld(x.p, x)}, gilt bis ${geld(x.bis, x)}\nVerkaufen per Limit bei ${geld(x.ziel, x)} (${sg(100 * (x.ziel / x.p - 1))} %)\nNotfall-Stop ${geld(x.stop, x)}\nSpätestens verkaufen am ${tagL(x.ende)}\n${zahlen(x)}${meldung(x)}${heftig(x)}${x.im == null || x.i5 == null ? '' : `${x.ix} heute ${sg(x.im)} %, in 5 Tagen ${sg(x.i5)} %\n`}Kurs von ${uhr(x.at)} Uhr, verzögert: vor dem Kauf prüfen.${zu}${x.voll ? voll : ''}` }));
+  const Z = L.slice(0, 12); return [{ um: L, title: `${L.length} Kaufsignale bei ${ex === 'US' ? 'US-Aktien' : 'deutschen Aktien'}`, message: `${Z.map(x => `${x.name}: ${geld(x.p, x)}${ex === 'US' ? `, ${nf(x.sturz, 1)} % unter dem 5-Tage-Hoch` : ''}, Limit ${geld(x.ziel, x)}, Stop ${geld(x.stop, x)}${x.zahlen ? ', Zahlen am ' + tagL(x.zahlen[0]) : ''}${x.neu?.art === 'schlecht' ? ', Achtung: ' + x.neu.n[5] : ''}`).join('\n')}${L.length > 12 ? `\nund ${L.length - 12} weitere auf der Seite` : ''}\nSpätestens verkaufen am ${tagL(L[0].ende)} ${ex === 'US' ? `Oben steht der stärkste Rückgang${L.some(x => x.neu?.art === 'schlecht') ? ', Aktien mit womöglich schlechter Nachricht stehen unten' : ''}.` : 'Oben steht die größte Tagesspanne.'} So viele Käufe an einem Tag sind fast eine einzige Wette.\nKurse von ${uhr(Math.min(...L.map(x => x.at)))} Uhr, verzögert: vor dem Kauf prüfen.${zu}${voll}` }];
 }
 const server = process.env.NTFY_SERVER || 'https://ntfy.sh/';
 async function angekommen(thema) { // Mitteilungen der letzten zwölf Stunden. Antwortet ntfy nicht, zählt nur signale.json
@@ -89,7 +101,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const offen = L.filter(x => !stand.L.some(y => y[0] === x.s && y[1] === x.tag)), vorher = offen.length || stand.an !== kenn ? await angekommen(thema) : [], merke = x => stand.L.push([x.s, x.tag, x.at, +x.p.toFixed(3)]);
     if (stand.an !== kenn && vorher.some(m => m.title === 'AY-Börsenbarometer')) stand.an = kenn;
     if (stand.an !== kenn && await sende({ title: 'AY-Börsenbarometer', message: 'Die Mitteilungen sind eingerichtet. Ab jetzt kommen hier Kaufsignale für deutsche und US-Aktien an.', priority: 3 }, 'Begrüßung')) stand.an = kenn;
-    const neu = offen.filter(x => { if (!gemeldet(x, vorher)) return true; merke(x); console.log('Schon verschickt:', x.kz); return false; }), T = texte(await meldungen(neu, ordner, jetzt), jetzt); for (const { um, ...t } of T) if (await sende(t, um.map(x => x.kz).join(', '))) um.forEach(merke);
+    const neu = offen.filter(x => { if (!gemeldet(x, vorher)) return true; merke(x); console.log('Schon verschickt:', x.kz); return false; });
+    const tagUS = neu.find(x => x.ex === 'US')?.tag, schon = tagUS ? usHeute(stand, vorher, tagUS) : 0, passt = neu.filter(x => x.ex !== 'US' || (schon < USA.platz && tiefGenug(x))), wahl = auswahl(await meldungen(passt, ordner, jetzt), schon), nicht = neu.filter(x => !wahl.includes(x)).map(x => x.kz), T = texte(wahl, jetzt);
+    if (nicht.length) console.log(`Nur auf der Seite, nicht gemeldet: ${nicht.join(', ')} (heute schon ${schon} US-Aktien gemeldet)`);
+    for (const { um, ...t } of T) if (await sende(t, um.map(x => x.kz).join(', '))) um.forEach(merke);
     fs.writeFileSync(ordner + '/signale.json', JSON.stringify(stand));
   }
 }
