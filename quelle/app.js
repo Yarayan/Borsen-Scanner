@@ -1023,7 +1023,7 @@ const ohneMarkt = q => q.im != null && q.i5 != null && q.c.index === false && Ob
 function kaufSuche() {
   if (S.prof === 'ay' && !KS.fertig && booting && !MA) return; const nah = new Map(), n = Date.now() / 1e3, A = PROF.ay, L = [], V = [], N = [], M = [], R = [];
   if (weit()) { const D = []; for (const q of [...ML.neu, ...ML.alt]) { if (!(q.adr >= A.minAdr - .005) || !(q.h5 > 0) || !(q.px > 0)) continue; const k = qKey(q); if (!S.watch.includes(k)) D.push([k, (q.px / (q.h5 * (1 - A.tief * q.adr / 100)) - 1) * 100 / q.adr, q.ex === 'DE', 100 * (1 - q.px / q.h5) >= A.sturz - .5 || !(q.r > .1)]); } // zuletzt: kann heute heftig gefallen sein
-    D.sort((a, b) => a[1] - b[1]); const X = [true, false].flatMap(de => D.filter(x => x[2] === de).filter((x, i) => i < 10 || (x[1] <= 0 && x[3])).slice(0, de ? 60 : 25)).map(x => x[0]); aktienHolen(X); X.forEach(k => nah.set(k, 1)); KS.da = !!MA && X.every(k => AK[k]?.t > 0 && !AK[k].lauf); }
+    D.sort((a, b) => a[1] - b[1]); const X = [true, false].flatMap(de => D.filter(x => x[2] === de).filter((x, i) => i < 10 || (x[1] <= 0 && x[3])).slice(0, de ? 60 : 40)).map(x => x[0]); aktienHolen(X); X.forEach(k => nah.set(k, 1)); KS.da = !!MA && X.every(k => AK[k]?.t > 0 && !AK[k].lauf); }
   for (const s of new Set([...S.watch, ...nah.keys()])) {
     if (HLI[s] || !(st[s]?.d.length || st[s]?.m.size)) continue; const q = judge(s); if (!q) continue; const x = { s, q, adr: q.f.adr };
     if (q.signal && q.liveNow) { x.seit = S.prof === 'ay' ? sigSeit(s, n) : null; L.push(x); continue; } if (S.prof !== 'ay') continue;
