@@ -1,7 +1,8 @@
 // Sucht in den frisch geholten Dateien nach Kaufsignalen deutscher Aktien (AY-Regeln, wie im Bereich „Jetzt kaufen“ der Seite)
 // und schickt sie über ntfy.sh aufs Handy. Verschickt werden nur Aktie, Kurse und Termine, nichts über den Nutzer.
 // Der Themenname ist wie ein Passwort: Er steht nur als Secret NTFY_THEMA in den Einstellungen des Projekts, nie im Code.
-// signale.json merkt sich, was schon verschickt wurde: je Aktie und Tag höchstens eine Mitteilung.
+// signale.json merkt sich, was schon verschickt wurde: je Aktie und Tag höchstens eine Mitteilung. Scheitert danach das Veröffentlichen,
+// fehlt dieser Vermerk. Deshalb fragt das Skript vor dem Verschicken zusätzlich bei ntfy nach, was dort in den letzten zwölf Stunden ankam.
 // Aufruf: node melden.mjs <Ordner mit kurse.json, markt.json, termine.json und a/> <Adresse der bisherigen signale.json>
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -28,13 +29,20 @@ export function suche(ordner, jetzt) {
   return aus.sort((a, b) => b.adr - a.adr);
 }
 const zahlen = x => x.zahlen ? `Achtung: Quartalszahlen ${x.zahlen[1] ? 'am' : 'voraussichtlich um den'} ${tagL(x.zahlen[0])}\n` : '';
+const titel = x => `Kaufsignal: ${x.name}${x.name === x.kz ? '' : ` (${x.kz})`}`;
 export function texte(L, jetzt) { // bis drei Signale einzeln, sonst eine Mitteilung für alle
   const n = Engine.ny(jetzt, 'DE'), zu = n.m >= Engine.dayEnd(n.d, 'DE') ? ' Xetra hat schon geschlossen.' : ''; if (!L.length) return [];
-  if (L.length <= 3) return L.map(x => ({ title: `Kaufsignal: ${x.name}${x.name === x.kz ? '' : ` (${x.kz})`}`, message: `Kaufen um ${eur(x.p)}, gilt bis ${eur(x.bis)}\nVerkaufen per Limit bei ${eur(x.ziel)} (${sg(100 * (x.ziel / x.p - 1))} %)\nNotfall-Stop ${eur(x.stop)}\nSpätestens verkaufen am ${tagL(x.ende)}\n${zahlen(x)}${x.ix} heute ${sg(x.im)} %, in 5 Tagen ${sg(x.i5)} %\nKurs von ${uhr(x.at)} Uhr, verzögert: vor dem Kauf prüfen.${zu}` }));
+  if (L.length <= 3) return L.map(x => ({ title: titel(x), message: `Kaufen um ${eur(x.p)}, gilt bis ${eur(x.bis)}\nVerkaufen per Limit bei ${eur(x.ziel)} (${sg(100 * (x.ziel / x.p - 1))} %)\nNotfall-Stop ${eur(x.stop)}\nSpätestens verkaufen am ${tagL(x.ende)}\n${zahlen(x)}${x.ix} heute ${sg(x.im)} %, in 5 Tagen ${sg(x.i5)} %\nKurs von ${uhr(x.at)} Uhr, verzögert: vor dem Kauf prüfen.${zu}` }));
   const Z = L.slice(0, 12); return [{ title: `${L.length} Kaufsignale bei deutschen Aktien`, message: `${Z.map(x => `${x.name}: ${eur(x.p)}, Limit ${eur(x.ziel)}, Stop ${eur(x.stop)}${x.zahlen ? ', Zahlen am ' + tagL(x.zahlen[0]) : ''}`).join('\n')}${L.length > 12 ? `\nund ${L.length - 12} weitere auf der Seite` : ''}\nSpätestens verkaufen am ${tagL(L[0].ende)} Oben steht die größte Tagesspanne. So viele Käufe an einem Tag sind fast eine einzige Wette.\nKurse von ${uhr(Math.min(...L.map(x => x.at)))} Uhr, verzögert: vor dem Kauf prüfen.${zu}` }];
 }
+const server = process.env.NTFY_SERVER || 'https://ntfy.sh/';
+async function angekommen(thema) { // Mitteilungen der letzten zwölf Stunden. Antwortet ntfy nicht, zählt nur signale.json
+  try { const a = await fetch(`${server}${thema}/json?poll=1&since=12h`, { signal: AbortSignal.timeout(15000) }); if (!a.ok) throw 0; return (await a.text()).split('\n').flatMap(z => { try { const m = JSON.parse(z); return m.event === 'message' ? [{ d: Engine.ny(m.time, 'DE').d, title: String(m.title || ''), message: String(m.message || '') }] : []; } catch { return []; } }); }
+  catch { console.log('Bereits verschickte Mitteilungen ließen sich nicht abfragen.'); return []; }
+}
+const gemeldet = (x, M) => M.some(m => m.d === x.tag && (m.title === titel(x) || (/^\d+ Kaufsignale /.test(m.title) && m.message.split('\n').some(z => z.startsWith(x.name + ': ')))));
 async function schicke(thema, t) {
-  const server = process.env.NTFY_SERVER || 'https://ntfy.sh/'; let grund; for (let i = 0; i < 4; i++) {
+  let grund; for (let i = 0; i < 4; i++) {
     try { const a = await fetch(server, { method: 'POST', body: JSON.stringify({ topic: thema, priority: 4, click: SEITE, ...t }), signal: AbortSignal.timeout(15000) }); if (a.ok) return; grund = 'HTTP ' + a.status; if (a.status < 500 && a.status !== 429) break; } catch (e) { grund = e.name; }
     if (i < 3) await warte(3000 * (i + 1));
   } throw new Error(grund);
@@ -48,8 +56,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!da) { console.log('::warning::Die bisherige signale.json ist nicht erreichbar. Diesmal wird nichts verschickt, damit nichts doppelt kommt.'); process.exit(0); }
     const kenn = createHash('sha256').update(thema).digest('hex').slice(0, 10), stand = { v: 1, t: jetzt, an: war?.v === 1 ? war.an : '', L: (war?.v === 1 && Array.isArray(war.L) ? war.L : []).filter(x => Array.isArray(x) && jetzt - x[2] < 40 * 86400) };
     const sende = async (t, was) => { try { await schicke(thema, t); console.log('Verschickt:', was); return true; } catch (e) { console.log(`::warning::Mitteilung nicht verschickt (${was}): ${e.message}. Der nächste Abruf versucht es wieder.`); return false; } };
+    const offen = L.filter(x => !stand.L.some(y => y[0] === x.s && y[1] === x.tag)), vorher = offen.length || stand.an !== kenn ? await angekommen(thema) : [], merke = x => stand.L.push([x.s, x.tag, x.at, +x.p.toFixed(3)]);
+    if (stand.an !== kenn && vorher.some(m => m.title === 'AY-Börsenbarometer')) stand.an = kenn;
     if (stand.an !== kenn && await sende({ title: 'AY-Börsenbarometer', message: 'Die Mitteilungen sind eingerichtet. Ab jetzt kommen hier Kaufsignale für deutsche Aktien an.', priority: 3 }, 'Begrüßung')) stand.an = kenn;
-    const neu = L.filter(x => !stand.L.some(y => y[0] === x.s && y[1] === x.tag)), T = texte(neu, jetzt); let i = 0; for (const t of T) { const teil = T.length === neu.length ? [neu[i++]] : neu; if (await sende(t, teil.map(x => x.kz).join(', '))) for (const x of teil) stand.L.push([x.s, x.tag, x.at, +x.p.toFixed(3)]); }
+    const neu = offen.filter(x => { if (!gemeldet(x, vorher)) return true; merke(x); console.log('Schon verschickt:', x.kz); return false; }), T = texte(neu, jetzt); let i = 0; for (const t of T) { const teil = T.length === neu.length ? [neu[i++]] : neu; if (await sende(t, teil.map(x => x.kz).join(', '))) teil.forEach(merke); }
     fs.writeFileSync(ordner + '/signale.json', JSON.stringify(stand));
   }
 }
