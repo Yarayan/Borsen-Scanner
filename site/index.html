@@ -885,7 +885,9 @@ async function load(s) {
     ganz = intr; const old = new Set(base.m.map(b => b[0])); if (daily.length) intr = intr.filter(b => !old.has(b[0]));
     if (daily.length && luecke > 5 * DAY) { const half = (ein ? ganz : (await candles(s, '30m', snapEnd - DAY)).map(b => HLI[s] ? [b[0], ...b.slice(1).map(v => v * IK[s])] : b)).filter(b => !sess().open || Engine.ny(b[0]).d !== sess().d); daily = Engine.mergeDaily(daily, half); }
   }
-  if (!daily.length) { const [old, half] = [await candles(s, '1d', now - 330 * DAY), await candles(s, '30m', now - 104 * DAY)]; const h = Engine.mergeDaily([], half), first = h[0]?.[0] || '9'; daily = [...old.map(b => [new Date(b[0] * 1e3).toISOString().slice(0, 10), ...b.slice(1)]).filter(b => b[0] < first && Engine.dayEnd(b[0])), ...h]; const c = Engine.ny(now / 1e3).d; daily = daily.filter(b => b[0] !== c || !sess().open); }
+  if (!daily.length) { const [old, half] = [await candles(s, '1d', now - 330 * DAY), await candles(s, '30m', now - 104 * DAY)]; const h = Engine.mergeDaily([], half), first = h[0]?.[0] || '9'; daily = [...old.map(b => [new Date(b[0] * 1e3).toISOString().slice(0, 10), ...b.slice(1)]).filter(b => b[0] < first && Engine.dayEnd(b[0])), ...h]; const c = Engine.ny(now / 1e3).d; daily = daily.filter(b => b[0] !== c || !sess().open);
+    let D = x.src === 'file' ? x.d : []; if (WEB && daily.length < 21 && D.length < 21) try { const r = await fetch(`a/${s}.json?${MA?.t || 0}`, { cache: 'no-store' }), j = r.ok ? await r.json() : null; if (Array.isArray(j?.d)) D = j.d; } catch {} // Hyperliquid führt manche Aktien erst seit Tagen
+    if (D.length > daily.length) daily = [...D, ...daily.filter(b => b[0] > D[D.length - 1][0])]; } // amtliche Tage aus der Kerzendatei zählen, wenn sie weiter zurückreichen
   x.d = daily; x.ab = ab; if (base && daily.length) { const von = Math.min(base.m[Math.max(0, base.m.length - 26 * 6)][0], (depotAb(s) - DAY) / 1e3); for (const b of base.m) if (b[0] >= von) x.m.set(b[0], b); if (ab <= snapEnd) x.ab = base.m[0][0] * 1e3; } for (const b of intr) x.m.set(b[0], b); x.src = 'live'; x.err = ''; x.ver++;
 }
 // ---------- Kursdatei der Webseite (verzögert, wird vom Server alle rund 15 Minuten erneuert) ----------
@@ -934,7 +936,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('online', () => refresh());
 // ---------- Neue Fassung der Seite: eine offene Seite oder App lädt sich sonst nie von selbst neu ----------
-const FASSUNG = 'b9d806c667', frei = () => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['tick', 'q', 'gn', 'gk', 'pai'].some(i => $(i).value.trim()) && Date.now() - hand > 1500;
+const FASSUNG = '7b5d5416cd', frei = () => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['tick', 'q', 'gn', 'gk', 'pai'].some(i => $(i).value.trim()) && Date.now() - hand > 1500;
 async function fassung(selbst) { // selbst = darf ohne Rückfrage neu laden: kurz nach dem Öffnen und nach einer Pause, nie mitten in einer Eingabe und je Fassung nur einmal
   if (!WEB || !/^[0-9a-f]{10}$/.test(FASSUNG)) return; let v = ''; try { const r = await fetch('fassung.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (r.ok) v = String((await r.json()).v); } catch {}
   if (!/^[0-9a-f]{10}$/.test(v)) return; if (v === FASSUNG) { $('neu').hidden = true; return; } let war = v; try { war = sessionStorage.getItem('ay-fassung'); } catch {}
@@ -1534,7 +1536,7 @@ function kaufSuche() {
   if (weit()) { const D = []; for (const neu of [true, false]) for (const q of neu ? ML.neu : ML.alt) { // ML.alt: Diese Börse öffnet erst noch, dann zählt der letzte Tag schon mit
      if (!(q.adr >= A.minAdr - .005) || !(q.h5 > 0) || !(q.px > 0)) continue; const k = qKey(q); if (S.watch.includes(k)) continue;
     const c = q.px / (1 + (q.r || 0) / 100), dn = q.dn ?? A.reihe - 1, v = Engine.marke({ hi5: q.h5, c: neu ? c : q.px, dn: neu ? dn : q.r < 0 ? dn + 1 : 0 }, A); D.push([k, (q.px / v - 1) * 100 / q.adr, q.ex === 'DE', neu]); }
-    D.sort((a, b) => a[1] - b[1]); const X = [true, false].flatMap(de => D.filter(x => x[2] === de).filter((x, i) => i < 10 || (x[3] && x[1] <= .1)).slice(0, de ? 200 : 80)).map(x => x[0]); aktienHolen(X); X.forEach(k => nah.set(k, 1)); KS.da = !!MA && X.every(k => AK[k]?.t > 0 && !AK[k].lauf); }
+    D.sort((a, b) => a[1] - b[1]); const X = [true, false].flatMap(de => D.filter(x => x[2] === de).filter((x, i) => i < 10 || (x[3] && x[1] <= .1)).slice(0, 200)).map(x => x[0]); aktienHolen(X); X.forEach(k => nah.set(k, 1)); KS.da = !!MA && X.every(k => AK[k]?.t > 0 && !AK[k].lauf); }
   for (const s of new Set([...S.watch, ...nah.keys()])) {
     if (HLI[s] || !(st[s]?.d.length || st[s]?.m.size)) continue; const q = judge(s); if (!q) continue; const x = { s, q, adr: q.f.adr };
     if (q.signal && q.liveNow) { x.seit = S.prof === 'ay' ? sigSeit(s, n) : null; L.push(x); continue; } if (S.prof !== 'ay') continue;

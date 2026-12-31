@@ -54,6 +54,7 @@ for (const k of Object.keys(aus.i)) try { aus.j[k] = await gang(k); luecke(aus.i
 if (Object.keys(aus.s).length) fs.writeFileSync(ziel, JSON.stringify(aus));
 
 // Kennzahlen aus Tageskerzen [Tag, o, h, l, c], alle vor dem betrachteten Handelstag: Schluss davor, übliche Tagesbewegung gegen den Index in %, übliche Tagesspanne in %, Hoch der letzten 5 Tage, Tage in Folge mit tieferem Schluss
+const reihen = new Map(); // Tage in Folge mit tieferem amtlichen Schluss vor dem betrachteten Handelstag, gezählt aus den Tageskerzen der Detaildateien
 const kenn = (d, ix, Engine, Puls) => { if (d.length < 21) return null; const f = Engine.features(d).at(-1), td = Puls.tagsd(d, ix); return td ? [r4(f.c), +(100 * td).toFixed(2), +f.adr.toFixed(2), r4(f.hi5), f.dn] : null; };
 const kurzDE = s => s.replace(/\.DE$/, '');
 const gross = n => n.length > 5 && n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[\s.-])(\S)/g, (_, a, b) => a + b.toUpperCase()) : n; // Yahoo schreibt deutsche Namen oft groß und hängt nach Leerzeichen die Aktienart an
@@ -126,6 +127,8 @@ async function markt(Engine, Puls, puls, roh15, eigen) {
     const inDE = new Set(alleDE.slice(0, new Set([...INDEXE.flatMap(k => MITGLIED[k]), ...FRUEHER]).size)); for (const ex of ['US', 'DE']) plan.push(...Object.entries(aus.s).filter(([s, x]) => x[1] === ex && !puls.s[s] && !eigen.has(s.replace(/\.DE$/, ''))).sort((a, b) => inDE.has(b[0]) - inDE.has(a[0]) || marke(b[1]) - marke(a[1]) || kraft(b[1]) - kraft(a[1])).slice(0, ex === 'DE' ? inDE.size + 15 : 40 + Math.min(60, Object.entries(aus.s).filter(([s, x]) => x[1] === 'US' && marke(x) && !puls.s[s]).length)).map(([s, x]) => ({ s, y: s, ex, at: x[6], nah: true, info: info.get(s) })));
     plan.unshift(...liste.map(a => ({ s: a.s, y: a.yahoo, ex: a.boerse, nurLang: true })));
     try { aus.f = await details(plan, Object.fromEntries(['US', 'DE'].map(ex => [ex, ix[ex].d])), Object.fromEntries(['US', 'DE'].map(ex => [ex, vorTag(ix[ex].d, ex)]))); } catch (e) { console.log('::warning::Detaildateien: ' + e.message); aus.f = []; }
+    let anders = 0; for (const [s, n] of reihen) { const p = puls.s[s]; if (p?.tg && p.fuer === ix[p.x].d && p.tg[4] !== n) { p.tg[4] = n; anders++; } } // puls.json rechnet aus Viertelstunden: Deren letzter Kurs weicht vom amtlichen Schluss etwas ab
+    if (anders) { fs.writeFileSync(ziel.replace(/kurse\.json$/, 'puls.json'), JSON.stringify(puls)); console.log(`puls.json: Tage in Folge bei ${anders} Aktien nach dem amtlichen Schluss berichtigt`); }
     fs.writeFileSync(zielM, JSON.stringify(aus)); console.log(`markt.json: ${aus.n.US} US-Aktien und ${aus.n.DE} deutsche, ${offen.length} offen, ${Math.round(fs.statSync(zielM).size / 1024)} KB, ${Math.round((Date.now() - ende + 60000) / 1e3)} s`);
     fuerGruende = { m: aus.s, ix }; for (const s in aus.s) if (!NAMEN.has(s)) NAMEN.set(s, aus.s[s][0]); for (const s in puls.s) if (!NAMEN.has(s) && puls.s[s].n) NAMEN.set(s, puls.s[s].n);
   } catch (e) { console.log('::warning::Marktübersicht: ' + e.message); if (war) fs.writeFileSync(zielM, JSON.stringify(war)); }
@@ -178,6 +181,7 @@ async function details(plan, tage, davor) {
       const Y = p.Y || await yahoo(p.y, '15m', '5d', 2), m = viertel(Y.b, p.ex, 5); if (!m.length) throw new Error('zu wenige Kurse'); A = { v: 1, h: jetzt, tag, x: p.ex, at: Y.meta.regularMarketTime, m }; zahl.neu++; if (!p.Y) await warte(40);
     } catch (e) { fehler(e); A ??= alt ? await hol('a', p.s) : null; }
     if (!A) { zahl.fehlt++; return; } fs.writeFileSync(ordner('a') + p.s + '.json', JSON.stringify({ ...A, d: L.d.slice(-150), z: L.z })); da.push(p.s);
+    const T = L.d.filter(x => x[0] < tag); if (T.at(-1)?.[0] === davor[p.ex]) { let n = 0; while (n + 1 < T.length && T.at(-1 - n)[4] < T.at(-2 - n)[4]) n++; reihen.set(p.s, n); }
   });
   console.log(`Detaildateien: ${da.length} Aktien, ${zahl.neu} mit neuen Kerzen, ${zahl.lang} mit neuem Verlauf, ${zahl.firma} mit neuen Unternehmensdaten, ${zahl.fehlt} fehlen, ${Math.round((Date.now() - start) / 1e3)} s`); return da.sort();
 }
