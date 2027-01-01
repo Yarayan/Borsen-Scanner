@@ -1,4 +1,5 @@
 [
   { "s": "IONQ", "yahoo": "IONQ", "name": "IonQ", "boerse": "US", "index": "IWB" },
-  { "s": "TUI1", "yahoo": "TUI1.DE", "name": "TUI", "boerse": "DE", "index": "MDAX" }
+  { "s": "TUI1", "yahoo": "TUI1.DE", "name": "TUI", "boerse": "DE", "index": "MDAX" },
+  { "s": "BY6", "yahoo": "BY6.F", "name": "BYD", "boerse": "DE", "index": "HSI", "wkn": "A0M4W9", "isin": "CNE100000296" }
 ]

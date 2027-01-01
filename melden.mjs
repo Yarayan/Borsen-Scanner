@@ -16,7 +16,7 @@ const nf = (x, n = 2) => x.toLocaleString('de-DE', { minimumFractionDigits: n, m
 const tagL = d => new Date(d + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }), uhr = t => new Date(t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
 const tagNach = (d, n, ex) => { for (let i = 0; n && i < 40; i++) { d = new Date(Date.parse(d + 'T12:00Z') + 864e5).toISOString().slice(0, 10); if (Engine.dayEnd(d, ex)) n--; } return d; };
 
-const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000' };
+const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000', HSI: 'Hang Seng' };
 // Nasdaq 100 und S&P 500 stehen nicht in kurse.json, weil die Seite sie live holt. Hier genügen Tagesschlüsse und der letzte Kurs, geholt nur bei Bedarf: [Kurs, Zeitpunkt, [[Tag, Schluss], …]]
 async function yahooIndex(k, jetzt) {
   const hol = async range => { let f; for (let i = 0; i < 3; i++) try {
