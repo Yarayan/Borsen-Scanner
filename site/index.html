@@ -936,7 +936,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('online', () => refresh());
 // ---------- Neue Fassung der Seite: eine offene Seite oder App lädt sich sonst nie von selbst neu ----------
-const FASSUNG = 'c63e7e4695', frei = () => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['tick', 'q', 'gn', 'gk', 'pai'].some(i => $(i).value.trim()) && Date.now() - hand > 1500;
+const FASSUNG = '521353606c', frei = () => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['tick', 'q', 'gn', 'gk', 'pai'].some(i => $(i).value.trim()) && Date.now() - hand > 1500;
 async function fassung(selbst) { // selbst = darf ohne Rückfrage neu laden: kurz nach dem Öffnen und nach einer Pause, nie mitten in einer Eingabe und je Fassung nur einmal
   if (!WEB || !/^[0-9a-f]{10}$/.test(FASSUNG)) return; let v = ''; try { const r = await fetch('fassung.json?' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (r.ok) v = String((await r.json()).v); } catch {}
   if (!/^[0-9a-f]{10}$/.test(v)) return; if (v === FASSUNG) { $('neu').hidden = true; return; } let war = v; try { war = sessionStorage.getItem('ay-fassung'); } catch {}
@@ -1594,7 +1594,7 @@ function verkaufUi() {
   if ($('hvh').textContent !== kopf) $('hvh').textContent = kopf; $('hv').parentNode.classList.toggle('an', !!los.length); const zeigen = Math.max(4, los.length);
   hjSetze('hv', A.slice(0, zeigen).map(({ t, L, los }) => { const [a, b] = L ? tbRat(t, L) : ['', 'Für diese Aktie fehlen laufende Kurse, deshalb kann die Seite keinen Verkaufskurs nennen.'], p = tbKurs(t); return `<article><header>${akn(tbK(t))}<span>${p ? `${nf(p)}\u00a0${t.w}, ${sg(100 * (p / t.k - 1))}\u00a0%` : esc(nm(t.s))}</span>${a ? `<em${los ? ' class="los"' : ''}>${a}</em>` : ''}</header><p>${b}</p>${los ? `<div class="gb"><button type="button" class="btn" data-hv="${esc(t.id)}">Verkauf eintragen</button><button type="button" class="btn" data-hb="${esc(t.id)}">Behalten</button></div>` : ''}</article>`; }).join('') + (A.length > zeigen ? `<p>${A.length - zeigen} weitere stehen unten im Handelstagebuch.</p>` : '') || `<p>${TB.t.some(t => !t.vd) ? 'Deine offenen Käufe behältst du. Hier steht deshalb kein Verkaufshinweis.' : 'Trage deine echten Käufe ins Handelstagebuch ein. Dann steht hier zu jedem der Verkaufskurs, und die Seite meldet sich, wenn der Verkauf fällig ist.'}</p><button type="button" class="btn" data-hn="1">Kauf eintragen</button>`);
 }
-function kaufEin(s, q) { const w = TB.w || cur(s), p = q ? um(q.price, cur(s), w) : tbKurs({ s, w }), n = q ? menge(q).n : 0; tbForm('neu', { s, w, k: p ? Math.round(p * 100) / 100 : null, ...(n ? { n } : {}) }); G('f').scrollIntoView({ block: 'center' }); }
+function kaufEin(s, q) { const w = TB.w || cur(s), p = q ? um(q.price, cur(s), w) : tbKurs({ s, w }); tbForm('neu', { s, w, k: p ? Math.round(p * 100) / 100 : null }); G('f').scrollIntoView({ block: 'center' }); } // die Stückzahl bleibt leer: Ins Tagebuch gehört nur, was wirklich gekauft wurde
 $('hj').addEventListener('click', e => { const b = e.target.closest('button'), D = b?.dataset; if (!D) return;
   if (D.hk) return kaufEin(D.hk, KS.L.find(x => x.s === D.hk)?.q); if (D.hn) { tbForm('neu'); return G('f').scrollIntoView({ block: 'center' }); }
   const t = TB.t.find(t => t.id === (D.hv || D.hb)); if (!t) return; if (D.hv) { tbForm('verkauf', t); return G('f').scrollIntoView({ block: 'center' }); }
