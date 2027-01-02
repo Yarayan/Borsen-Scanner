@@ -52,6 +52,13 @@ jobs:
           node-version: 22
       - id: p
         uses: actions/configure-pages@v6
+      - name: Sicherung der Signal-Bilanz holen # neuer als der Stand auf der Seite, wenn das letzte Veröffentlichen scheiterte
+        uses: actions/cache/restore@v5
+        continue-on-error: true
+        with:
+          path: sicherung
+          key: bilanz-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bilanz-
       - name: Kurse für IONQ, TUI und die Indizes holen
         run: node kurse.mjs site/kurse.json "${{ steps.p.outputs.base_url }}/kurse.json"
       - name: Kaufsignale aufs Handy schicken
@@ -59,7 +66,18 @@ jobs:
         timeout-minutes: 3
         env:
           NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
-        run: node melden.mjs site "${{ steps.p.outputs.base_url }}/signale.json"
+        run: node melden.mjs site "${{ steps.p.outputs.base_url }}/signale.json" "$RUNNER_TEMP/signale.json"
+      - name: Signal-Bilanz fortschreiben, Verkaufs-Hinweise schicken # endet nur mit Fehler, wenn sonst die ganze Bilanz verloren ginge
+        timeout-minutes: 3
+        env:
+          NTFY_THEMA: ${{ secrets.NTFY_THEMA }}
+        run: node bilanz.mjs site "${{ steps.p.outputs.base_url }}/bilanz.json" sicherung/bilanz.json "$RUNNER_TEMP/signale.json"
+      - name: Signal-Bilanz sichern
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: sicherung
+          key: bilanz-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

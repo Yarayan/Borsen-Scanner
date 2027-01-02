@@ -4,19 +4,19 @@
 // signale.json merkt sich, was schon verschickt wurde: je Aktie und Tag höchstens eine Mitteilung. Scheitert danach das Veröffentlichen,
 // fehlt dieser Vermerk. Deshalb fragt das Skript vor dem Verschicken zusätzlich bei ntfy nach, was dort in den letzten zwölf Stunden ankam.
 // Aus den USA kommen höchstens fünf Aktien am Tag, siehe auswahl(). Deutsche Signale kommen alle.
-// Aufruf: node melden.mjs <Ordner mit kurse.json, markt.json, termine.json, puls.json, gruende.json, erklaerung.json und a/> <Adresse der bisherigen signale.json>
+// Aufruf: node melden.mjs <Ordner mit kurse.json, markt.json, termine.json, puls.json, gruende.json, erklaerung.json und a/> <Adresse der bisherigen signale.json> [Datei für alle Signale dieses Laufs, für bilanz.mjs]
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { gruende } from './nachrichten.mjs';
-const Engine = createRequire(import.meta.url)('./quelle/engine.js'), SEITE = 'https://yarayan.github.io/Borsen-Scanner/';
-const lies = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }, warte = ms => new Promise(r => setTimeout(r, ms));
-const nf = (x, n = 2) => x.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }), sg = (x, n = 1) => (x < 0 ? '−' : '+') + nf(Math.abs(x), n), geld = (v, x) => nf(v) + (x.ex === 'US' ? ' $' : ' €');
-const tagL = d => new Date(d + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }), uhr = t => new Date(t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
-const tagNach = (d, n, ex) => { for (let i = 0; n && i < 40; i++) { d = new Date(Date.parse(d + 'T12:00Z') + 864e5).toISOString().slice(0, 10); if (Engine.dayEnd(d, ex)) n--; } return d; };
+export const Engine = createRequire(import.meta.url)('./quelle/engine.js'); const SEITE = 'https://yarayan.github.io/Borsen-Scanner/';
+export const lies = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }, warte = ms => new Promise(r => setTimeout(r, ms));
+export const nf = (x, n = 2) => x.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }), sg = (x, n = 1) => (x < 0 ? '−' : '+') + nf(Math.abs(x), n), geld = (v, x) => nf(v) + (x.ex === 'US' ? ' $' : ' €');
+export const tagL = d => new Date(d + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }), uhr = t => new Date(t * 1e3).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+export const tagNach = (d, n, ex) => { for (let i = 0; n && i < 40; i++) { d = new Date(Date.parse(d + 'T12:00Z') + 864e5).toISOString().slice(0, 10); if (Engine.dayEnd(d, ex)) n--; } return d; };
 
-const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000', HSI: 'Hang Seng' };
+export const IXN = { QQQ: 'Nasdaq 100', SPY: 'S&P 500', IWB: 'Russell 1000', HSI: 'Hang Seng' };
 // Nasdaq 100 und S&P 500 stehen nicht in kurse.json, weil die Seite sie live holt. Hier genügen Tagesschlüsse und der letzte Kurs, geholt nur bei Bedarf: [Kurs, Zeitpunkt, [[Tag, Schluss], …]]
 async function yahooIndex(k, jetzt) {
   const hol = async range => { let f; for (let i = 0; i < 3; i++) try {
@@ -42,7 +42,7 @@ export async function suche(ordner, jetzt) {
       const i = daily.findIndex(q => q[0] === tag), f = i > 0 ? F[i - 1] : F[F.length - 1]; if (!f || f.n < 21) continue;
       const pruef = (im, i5) => Engine.check(f, tage.get(tag), null, 1, P, undefined, null, im, i5); if (!pruef(-99, -99).signal) continue; // ohne Rücksicht auf den Index: Fehlt schon eine andere Regel, wird er nicht gebraucht
       const ix = (eigen && x.ix) || (ex === 'US' ? Engine.heimUS(y) : K.i?.[heim[kz]] ? heim[kz] : 'MDAX'), [im, i5] = await index(ix), q = pruef(im, i5); if (!q.signal) continue;
-      const z = T[eigen ? kz : y] || x.z, ende = tagNach(tag, 5, ex); L.push({ s: y, ex, kz, name: String(M.s[y]?.[0] || B[y]?.n || x.name || x.n || kz), tag, at: x.at, p: q.price, bis: q.gilt, sturz: q.sturz, reihe: q.reihe, ziel: q.target, stop: q.stop, adr: f.adr, ende, ix: IXN[ix] || ix, im, i5, zahlen: z?.[0] >= tag && z[0] <= ende ? [z[0], !!z[1]] : null });
+      const z = T[eigen ? kz : y] || x.z, ende = tagNach(tag, 5, ex); L.push({ s: y, ex, kz, name: String(M.s[y]?.[0] || B[y]?.n || x.name || x.n || kz), tag, at: x.at, p: q.price, bis: q.gilt, ixk: ix, vor: [f.d, f.c], sturz: q.sturz, reihe: q.reihe, ziel: q.target, stop: q.stop, adr: f.adr, ende, ix: IXN[ix] || ix, im, i5, zahlen: z?.[0] >= tag && z[0] <= ende ? [z[0], !!z[1]] : null });
     } aus.push(...L.sort((a, b) => b.adr - a.adr));
   }
   return aus;
@@ -77,22 +77,23 @@ function land(L, ex, jetzt) {
   if (L.length <= 3) return L.map(x => ({ um: [x], title: titel(x), ...(x.neu?.n ? { actions: [{ action: 'view', label: 'Meldung öffnen', url: x.neu.n[3] }] } : {}), message: `Kaufen um ${geld(x.p, x)}, gilt bis ${geld(x.bis, x)}\nVerkaufen per Limit bei ${geld(x.ziel, x)} (${sg(100 * (x.ziel / x.p - 1))} %)\nNotfall-Stop ${geld(x.stop, x)}\nSpätestens verkaufen am ${tagL(x.ende)}\n${zahlen(x)}${meldung(x)}${heftig(x)}${x.im == null || x.i5 == null ? '' : `${x.ix} heute ${sg(x.im)} %, in 5 Tagen ${sg(x.i5)} %\n`}Kurs von ${uhr(x.at)} Uhr, verzögert: vor dem Kauf prüfen.${zu}${x.voll ? voll : ''}` }));
   const Z = L.slice(0, 12); return [{ um: L, title: `${L.length} Kaufsignale bei ${ex === 'US' ? 'US-Aktien' : 'deutschen Aktien'}`, message: `${Z.map(x => `${x.name}: ${geld(x.p, x)}${ex === 'US' ? `, ${nf(x.sturz, 1)} % unter dem 5-Tage-Hoch` : ''}, Limit ${geld(x.ziel, x)}, Stop ${geld(x.stop, x)}${x.zahlen ? ', Zahlen am ' + tagL(x.zahlen[0]) : ''}${x.neu?.art === 'schlecht' ? ', Achtung: ' + x.neu.n[5] : ''}`).join('\n')}${L.length > 12 ? `\nund ${L.length - 12} weitere auf der Seite` : ''}\nSpätestens verkaufen am ${tagL(L[0].ende)} ${ex === 'US' ? `Oben steht der stärkste Rückgang${L.some(x => x.neu?.art === 'schlecht') ? ', Aktien mit womöglich schlechter Nachricht stehen unten' : ''}.` : 'Oben steht die größte Tagesspanne.'} So viele Käufe an einem Tag sind fast eine einzige Wette.\nKurse von ${uhr(Math.min(...L.map(x => x.at)))} Uhr, verzögert: vor dem Kauf prüfen.${zu}${voll}` }];
 }
-const server = process.env.NTFY_SERVER || 'https://ntfy.sh/';
-async function angekommen(thema) { // Mitteilungen der letzten zwölf Stunden. Antwortet ntfy nicht, zählt nur signale.json
+export const THEMA = /^[\w-]{12,64}$/; const server = process.env.NTFY_SERVER || 'https://ntfy.sh/';
+export async function angekommen(thema) { // Mitteilungen der letzten zwölf Stunden. Antwortet ntfy nicht, zählt nur signale.json
   try { const a = await fetch(`${server}${thema}/json?poll=1&since=12h`, { signal: AbortSignal.timeout(15000) }); if (!a.ok) throw 0; return (await a.text()).split('\n').flatMap(z => { try { const m = JSON.parse(z); return m.event === 'message' ? [{ d: Engine.ny(m.time, 'DE').d, title: String(m.title || ''), message: String(m.message || '') }] : []; } catch { return []; } }); }
   catch { console.log('Bereits verschickte Mitteilungen ließen sich nicht abfragen.'); return []; }
 }
 const gemeldet = (x, M) => M.some(m => m.d === x.tag && (m.title === titel(x) || (/^\d+ Kaufsignale /.test(m.title) && m.message.split('\n').some(z => z.startsWith(x.name + ': ')))));
-async function schicke(thema, t) {
+export async function schicke(thema, t) {
   let grund; for (let i = 0; i < 4; i++) {
     try { const a = await fetch(server, { method: 'POST', body: JSON.stringify({ topic: thema, priority: 4, click: SEITE, ...t }), signal: AbortSignal.timeout(15000) }); if (a.ok) return; grund = 'HTTP ' + a.status; if (a.status < 500 && a.status !== 429) break; } catch (e) { grund = e.name; }
     if (i < 3) await warte(3000 * (i + 1));
   } throw new Error(grund);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [ordner, alt] = process.argv.slice(2), thema = (process.env.NTFY_THEMA || '').trim(), jetzt = Math.floor((+process.env.JETZT || Date.now()) / 1e3), L = await suche(ordner, jetzt); for (const [ex, wer] of [['DE', 'deutschen Aktien'], ['US', 'US-Aktien']]) console.log(`Kaufsignale bei ${wer}: ${L.filter(x => x.ex === ex).map(x => x.kz).join(', ') || 'keine'}`);
+  const [ordner, alt, fuerBilanz] = process.argv.slice(2), thema = (process.env.NTFY_THEMA || '').trim(), jetzt = Math.floor((+process.env.JETZT || Date.now()) / 1e3), L = await suche(ordner, jetzt); for (const [ex, wer] of [['DE', 'deutschen Aktien'], ['US', 'US-Aktien']]) console.log(`Kaufsignale bei ${wer}: ${L.filter(x => x.ex === ex).map(x => x.kz).join(', ') || 'keine'}`);
+  if (fuerBilanz) fs.writeFileSync(fuerBilanz, JSON.stringify({ t: jetzt, L }));
   if (!thema) console.log('Kein Secret NTFY_THEMA hinterlegt, es wird nichts verschickt.');
-  else if (!/^[\w-]{12,64}$/.test(thema)) console.log('::warning::NTFY_THEMA passt nicht: nötig sind 12 bis 64 Buchstaben, Ziffern, - oder _.');
+  else if (!THEMA.test(thema)) console.log('::warning::NTFY_THEMA passt nicht: nötig sind 12 bis 64 Buchstaben, Ziffern, - oder _.');
   else {
     let war, da = false; for (let i = 0; i < 3 && !da; i++) try { const a = await fetch(`${alt}?${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(10000) }); if (a.ok) war = await a.json(); da = a.ok || a.status === 404; } catch { await warte(2000); }
     if (!da) { console.log('::warning::Die bisherige signale.json ist nicht erreichbar. Diesmal wird nichts verschickt, damit nichts doppelt kommt.'); process.exit(0); }

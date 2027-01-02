@@ -9,8 +9,8 @@
 /*FONTS*/
 :root{color-scheme:light dark;--navy:light-dark(#0b1f4b,#0a1a3f);--navy2:light-dark(#13295c,#11244f);--line2:rgba(255,255,255,.16);--mut2:#b4c1e0;
 --bg:light-dark(#fff,#070f26);--panel:light-dark(#f1f4fb,#0e1a3a);--ink:light-dark(#0b1433,#eef2ff);--mut:light-dark(#4d5878,#a4b0cf);--line:light-dark(#d5dbea,#24335e);
---win:light-dark(#1d5fd1,#4f9dff);--loss:light-dark(#e0115f,#ff3d84);--up:#4f9dff;--down:#ff3d84;--e21:#00a98f}
-@supports not (color:light-dark(#000,#fff)){:root{color-scheme:light;--navy:#0b1f4b;--navy2:#13295c;--bg:#fff;--panel:#f1f4fb;--ink:#0b1433;--mut:#4d5878;--line:#d5dbea;--win:#1d5fd1;--loss:#e0115f}}
+--win:light-dark(#1d5fd1,#4f9dff);--loss:light-dark(#e0115f,#ff3d84);--up:#4f9dff;--down:#ff3d84;--e21:#00a98f;--ix:light-dark(#b45309,#d98a1f)}
+@supports not (color:light-dark(#000,#fff)){:root{color-scheme:light;--navy:#0b1f4b;--navy2:#13295c;--bg:#fff;--panel:#f1f4fb;--ink:#0b1433;--mut:#4d5878;--line:#d5dbea;--win:#1d5fd1;--loss:#e0115f;--ix:#b45309}}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:20px;scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
@@ -41,7 +41,7 @@ section:not(.nav) .btn{border-color:var(--line)}section:not(.nav) .btn:hover{bac
 .fm{display:flex;gap:8px;margin:0}section:not(.nav) .field{background:var(--bg);border-color:var(--line);color:var(--ink)}.seg button:disabled{opacity:.4;cursor:default}
 .cq{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:10px;font-size:15px}.cq:empty{display:none}.cq b{font-size:17px}.chk .sub{grid-column:1/-1;display:block;font-size:14px;color:var(--mut2);border-top:1px solid var(--line2);padding-top:12px}
 #nojs{background:#fff;color:#0b1433;border-radius:14px;padding:16px 20px;margin-bottom:26px;max-width:860px}#nojs b,#nojs span{display:block}.js #nojs{display:none}
-html:not(.js) :is(#hj,#depot,#tagebuch,#gneu,#pak,#chh,#puls,.pu,.mj,.bar,.acct,.ask,.ctl,.chart,#kd,#mgo,.stat .dot){display:none!important}
+html:not(.js) :is(#hj,#bilanz,#depot,#tagebuch,#gneu,#pak,#chh,#puls,.pu,.mj,.bar,.acct,.ask,.ctl,.chart,#kd,#mgo,.stat .dot){display:none!important}
 #hint{display:flex;gap:8px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:none;border:1px solid var(--line2);border-radius:12px;padding:10px 16px;margin:0 0 14px}#hint[hidden]{display:none}#hint span{flex:1 1 230px}
 #am{max-width:none;margin:0 0 14px;color:#fff;font-weight:500}#am:empty{display:none}
 .lw{display:flex;flex-direction:column}.lh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 6px 8px;min-height:32px}.lh button{border:0;background:none;color:var(--mut2);text-decoration:underline;text-underline-offset:3px;padding:4px;font-size:14px}
@@ -99,7 +99,7 @@ section:not(.nav) .pm{background:var(--line)}section:not(.nav) .pm i{background:
 .ctl{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:end;margin-top:24px}.ctl label,.ctl .g{display:grid;gap:6px;font-size:14px;color:var(--mut)}
 .ctl [hidden]{display:none!important}.ctl label b{color:var(--ink);font-variant-numeric:tabular-nums}
 input[type=range]{accent-color:var(--win);width:170px;height:28px}
-.pl svg{display:block;width:100%;height:340px;overflow:visible}
+.pl svg{display:block;width:100%;height:340px;overflow:visible}#sc{height:240px}.lg{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0 0 6px;font-size:15px}.lg span::before{content:"";display:inline-block;width:18px;height:3px;border-radius:2px;background:var(--win);vertical-align:middle;margin-right:8px}.lg span+span::before{background:var(--ix)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--mut);font-size:14px}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}
 .scroll{overflow-x:auto}details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
 .alt{background:var(--panel)}
@@ -192,7 +192,18 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   <details style="margin-top:14px"><summary>Was gilt als Anomalie?</summary><p><b>Am ganzen Tag:</b> Die Aktie bewegt sich gegen ihren Index mindestens doppelt so stark wie an einem normalen Tag und um mindestens 3 %, deutsche Aktien 2 %. Bei dreifachem Umsatz reicht das Anderthalbfache. Außerbörslich zählen 3 % Unterschied zum Index und das Anderthalbfache eines normalen Tages.</p><p style="margin-top:10px"><b>In einer Viertelstunde:</b> Die Bewegung gegen den Index ist mindestens viermal so groß wie um diese Uhrzeit üblich, mit dreifachem Umsatz reicht das Dreifache. Der Umsatz ist erst 15 bis 30 Minuten später bekannt.</p><p style="margin-top:10px"><b>Welche Aktien:</b> Gut 80 US-Aktien prüft die Seite alle 10 Sekunden mit Livekursen, solange sie offen ist. Dazu kommen alle 15 bis 30 Minuten die stärksten Gewinner und Verlierer unter den US-Aktien ab 2 Mrd. $ Börsenwert und gut 110 deutsche Aktien. Deren Kurse sind verzögert. Fonds sind nicht dabei.</p></details>
 </div></section>
 
-<section class="band alt" id="tagebuch"><div class="in">
+<section class="band alt" id="bilanz"><div class="in">
+  <div class="two"><h2 id="sh">Signal-Bilanz</h2><p class="lead" style="margin:0">Hier zählt jedes Kaufsignal der AY-Regeln, egal ob du gekauft hast. Der Server verfolgt es nach den Verkaufsregeln weiter, auch wenn die Seite zu ist. So siehst du, ob die Regeln wirklich Geld bringen.</p></div>
+  <div class="ctl"><div class="g">Börse<div class="seg" id="sb"><button data-v="">Alle</button><button data-v="DE">Deutsche</button><button data-v="US">USA</button></div></div></div>
+  <div class="kpi" id="sk"></div>
+  <p style="margin:0 0 18px" id="st"></p>
+  <div id="sg" hidden><h3>Gewinnverlauf</h3><p class="lg" aria-hidden="true"><span>Signale</span><span>Index</span></p><div class="chart pl"><svg id="sc" role="img" aria-label="Summe der Tagesergebnisse der Signale und des Index in Prozent"></svg><div class="tip" id="sct"></div></div><p class="mut" style="margin:8px 0 18px;font-size:15px">Jeder Signaltag zählt gleich viel, die Durchschnitte der Tage sind aufaddiert.</p></div>
+  <details id="so" hidden><summary id="sos"></summary><div class="uo" id="sol"></div></details>
+  <details id="sz" hidden><summary id="szs"></summary><div class="scroll"><table><thead><tr><th>Signal</th><th>Aktie</th><th>Einstieg</th><th>Verkauf</th><th>Ergebnis</th><th>Index</th><th>Grund</th></tr></thead><tbody id="szb"></tbody></table></div></details>
+  <details><summary>So wird gerechnet</summary><p><b>Einstieg:</b> der erste Kurs der Viertelstunde nach dem Signal. Vorher hättest du nicht kaufen können. Liegt die Aktie dann schon über der Kaufmarke oder ist der Handel vorbei, zählt das Signal nicht als Kauf.</p><p style="margin-top:10px"><b>Verkauf:</b> beim Limit, beim Notfall-Stop, beim ersten Tagesschluss über dem 5-Tage-Schnitt oder spätestens am fünften Handelstag danach.</p><p style="margin-top:10px"><b>Kosten:</b> Abgezogen sind 0,1 % je Kauf und je Verkauf, beim Index nichts. Steuern sind nicht eingerechnet.</p><p style="margin-top:10px"><b>Welche Signale:</b> alle, die der Server alle 15 Minuten findet, auch US-Aktien, die nur auf der Seite stehen. Die ersten vom 31. Dezember sind die, die aufs Handy kamen.</p></details>
+</div></section>
+
+<section class="band" id="tagebuch"><div class="in">
   <div class="two"><h2 id="gh"></h2><p class="lead" style="margin:0">Trage hier deine echten Käufe und Verkäufe ein. Du siehst dann, wie oft du richtig liegst, was nach Gebühren übrig bleibt und ob einfaches Halten besser gewesen wäre. Steuern sind nicht eingerechnet. Alles bleibt in diesem Browser auf diesem Gerät. Sichere es ab und zu als Datei.</p></div>
   <div class="tf" id="gf"><b id="gt"></b>
     <label data-g="k">Aktie<input class="field" id="gs" list="tl" placeholder="Kürzel oder Name" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30"></label>
@@ -214,7 +225,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   <div class="gk" style="margin-top:14px"><button type="button" class="btn" id="gsi">Als Datei sichern</button><button type="button" class="btn" id="gle">Datei einlesen</button><input type="file" id="gfi" accept=".csv,text/csv" hidden></div>
 </div></section>
 
-<section class="band" id="depot"><div class="in">
+<section class="band alt" id="depot"><div class="in">
   <div class="two"><h2 id="uh">Übungsdepot</h2><p class="lead" style="margin:0">Hier kauft und verkauft die Seite ohne echtes Geld, genau nach den Regeln. So zeigt sich, ob sie auch mit neuen Kursen funktionieren. Mit den AY-Regeln kauft sie auch Signale aus dem ganzen Markt, höchstens drei je Börse und Tag, wenn die Seite dabei offen ist. Die Seite muss dafür nicht offen bleiben: Beim nächsten Öffnen trägt sie Verpasstes nach, bis zu sieben Wochen zurück, bei IonQ und TUI vier.</p></div>
   <div class="ctl"><div class="g">Regelwerk<div class="seg" id="up"><button data-v="ay">AY-Regeln</button><button data-v="post">Luk-Regeln</button><button data-v="luk">Strenger</button></div></div></div>
   <div class="kpi" id="uk"></div>
@@ -224,7 +235,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   <button type="button" class="btn" id="ux">Depot neu starten</button>
 </div></section>
 
-<section class="band alt" id="ruecktest"><div class="in">
+<section class="band" id="ruecktest"><div class="in">
   <div class="two"><h2 id="bh"></h2><p class="lead" style="margin:0">Der Beitrag nennt 20 Signale, 14 Verluste und unter dem Strich etwa null. Aktienliste und genaue Regeln nennt er nicht. Hier laufen 20 Aktien mit echten 15-Minuten-Kursen ab dem 1. Oktober durch. Voreingestellt sind die AY-Regeln für kurze Gegenbewegungen, den Nachbau des Beitrags zeigt der Knopf „Luk-Regeln“. Umschalten kannst du auch auf den langen Zeitraum seit Mai 2024, auf 14 weitere Aktien, auf 100 ausgeloste Aktien und auf andere Verkäufe. Seit Oktober fielen viele dieser Aktien stark. Der lange Zeitraum sagt mehr aus. 1 R ist der Betrag, den ein Trade bis zum Stop riskiert.</p></div>
   <div class="ctl">
     <div class="g">Zeitraum<div class="seg" id="bt1"><button data-v="q">Seit Oktober</button><button data-v="l">Seit Mai 2024</button></div></div>
@@ -243,7 +254,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   <details id="btd"><summary>Alle Trades als Tabelle</summary><div class="scroll"><table><thead><tr><th>Datum</th><th>Aktie</th><th>Einstieg</th><th>Stop</th><th>Abstand</th><th>Ergebnis</th><th>Ausstieg</th></tr></thead><tbody id="bb"></tbody></table></div></details>
 </div></section>
 
-<section class="band" id="verluste"><div class="in">
+<section class="band alt" id="verluste"><div class="in">
   <div class="two"><h2>14 Verluste bei 20 Trades sind verkraftbar, wenn die Gewinner groß genug sind</h2><p class="lead" style="margin:0" id="mlead"></p></div>
   <div class="ctl">
     <div class="g">Vorlage<div class="seg" id="mp"><button data-v="post">Beitrag</button><button data-v="luk">Zahlen 2024</button><button data-v="git">Rücktest 2016–26</button></div></div>
@@ -257,19 +268,19 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,t
   <p class="mut" style="margin-top:12px;font-size:15px">Simulation, keine echten Daten: 400 zufällige Verläufe mit je 200 Trades, 60 davon gezeichnet. Verlierer kosten 1 R, Gewinner schwanken stark um ihren Mittelwert. Gebühren, Kurslücken und Fehler sind nicht enthalten.</p>
 </div></section>
 
-<section class="band alt" id="fakten"><div class="in">
+<section class="band" id="fakten"><div class="in">
   <div class="two"><div><h2>Die Zahlen aus dem Beitrag stimmen. Der Weg dorthin fehlt.</h2><p class="lead">Ende September stand Luk 2026 bei +785,8 %, Ende Oktober bei +2.115,4 %. Den Sprung erklärt er im Interview mit Leerverkäufen, vor allem bei SanDisk. Die App aus dem Beitrag sucht nach der Beschreibung nur Käufe.</p><p class="lead" id="sl2"></p></div>
   <div><h3>Jahresstand im Wettbewerb laut Veranstalter</h3><div class="bars pre" id="lb"></div></div></div>
   <div class="fc" id="fc"></div>
 </div></section>
 
-<section class="band" id="regeln"><div class="in">
+<section class="band alt" id="regeln"><div class="in">
   <h2>Was im neuen Interview wirklich gesagt wird</h2>
   <p class="lead">TraderLion, 20. Dezember 2026, 3 Stunden 40 Minuten. Grundlage ist das vollständige automatische Transkript, die Zitate sind übersetzt. Jeder Link springt an die Stelle im Video.</p>
   <div class="rules" id="rl"></div>
 </div></section>
 
-<section class="band alt" id="quellen"><div class="in">
+<section class="band" id="quellen"><div class="in">
   <div class="two"><div><h2>Grenzen und Quellen</h2><p class="lead">Keine Anlageberatung. Kurze Zeiträume und wenige Trades beweisen nichts, weder für noch gegen die Regel.</p></div>
   <div><p>Der Rücktest nutzt heutige Börsenlieblinge, viele davon aus Luks Interview. Das schönt das Ergebnis eher. Einstieg ist der Schluss der 15-Minuten-Kerze, in der alle Bedingungen erfüllt sind, mit 0,05 % Abschlag je Ausführung. Bei den Luk-Regeln gehen 15 % der Position bei 3 R raus, der Rest beim ersten Tagesschluss jenseits der EMA. Nach Einstiegen an der EMA 21 gilt die EMA 9 erst, sobald der Kurs sie zurückerobert hat. Bei früheren Verkäufen gilt der gewählte Ausstieg zusätzlich, außer bei „2 R, spätestens 3. Tag“.</p><p style="margin-top:12px"><b>Luk-Regeln:</b> mein Nachbau der fünf Kriterien, die der Beitrag dem Trader Martin Luk zuschreibt. „Strenger“ verlangt zusätzlich mindestens 5 % Tagesspanne und einen Markt, der mitzieht.</p><p style="margin-top:12px"><b>AY-Regeln:</b> für kurze Gegenbewegungen nach einem kräftigen Rücksetzer. Gekauft wird, wenn die Aktie im Schnitt mindestens 2 % am Tag schwankt, die Aktie heftig gefallen ist, also mindestens 15 % unter ihrem Hoch der letzten fünf Tage steht oder den dritten Tag in Folge fällt, der eigene Index der Aktie am Tag mindestens 0,3 % und in fünf Handelstagen mindestens 1 % verloren hat und der Kurs sich um ein Fünftel einer Tagesspanne vom Tagestief gelöst hat. Drei Minustage in Folge genügen auch dann, wenn sie klein sind. Fällt nur die Aktie und nicht ihr Index, steckt oft eine schlechte Nachricht dahinter. Zu jedem Kaufsignal steht deshalb die neueste Meldung zur Aktie. Ob sie gut oder schlecht ist, erkennt die Seite nur an festen Stichwörtern, das kann danebenliegen. Fehlt nur noch die Gegenbewegung, kommt eine Vorwarnung. Verkauft wird per Limit eine Tagesspanne über dem Einstieg. Wird der Kurs nicht erreicht, gilt der erste Tagesschluss über dem 5-Tage-Schnitt, spätestens der Schluss des fünften Handelstags nach dem Kauf. Der Notfall-Stop liegt drei Tagesspannen unter dem Einstieg, engere Stops waren im Test schlechter. Höchstens 10 % des Kontos in einer Aktie, kein Kredit. Leerverkäufe sind gespiegelt und brachten im Test fast nichts.</p><p style="margin-top:12px">Diese Regeln stammen von Claude, nicht von Luk. Getestet sind sie mit rund 4.700 Aktien, jeweils mit Kauf zum Tagesschluss und 0,1 % Kosten je Order. Weil an Crashtagen Hunderte Signale zugleich kommen, zählt jeder Signaltag gleich viel. So gerechnet blieben in Deutschland seit 2011 im Schnitt knapp 0,1 % je Signaltag, in den USA seit 2018 0,4 % und in 14 weiteren Ländern 0,1 %. Mit mindestens 4 % statt 2 % Tagesspanne waren es 0,8 %, 0,6 % und 0,2 %, bei deutlich weniger Käufen. Die Jahre schwankten: In Deutschland waren es 2025 im Schnitt −0,4 % und 2026 +0,3 %. Rund 70 % der Käufe endeten mit Gewinn. Gewinner brachten im Schnitt 3 bis 4 %, Verlierer kosteten rund 6 %, jeder zwanzigste Kauf rund 10 % oder mehr. Ein Depot mit fünf Plätzen kam mit deutschen Aktien auf etwa 1,5 % im Jahr und lag zwischendurch rund 40 % im Minus, der DAX brachte 9 %. Mit großen US-Aktien waren es 8 % im Jahr, der S&P 500 brachte 14 %. Mit 0,25 % Kosten je Order verlor das Depot in Deutschland rund 6 % im Jahr, in den USA blieb nichts übrig. Der Test kennt nur Aktien, die es heute noch gibt, und die Schwellen sind aus vielen Varianten ausgewählt. Beides schönt ihn. „Stärker als ihr Index“ steht in jedem Regelwerk nur zur Information dabei: Entwicklung über 60 Handelstage, verglichen mit dem Nasdaq 100, sonst mit dem S&amp;P 500, bei IonQ, Applied Optoelectronics, Credo und CoreWeave mit dem Russell 1000 und bei TUI mit dem MDAX. Dieselbe Zuordnung gilt für „Markt gibt nach“. Aktien, die in keinem dieser Indizes stehen, werden mit dem S&amp;P 500 verglichen.</p><p style="margin-top:12px"><b>Quartalszahlen:</b> Die Termine kommen einmal am Tag aus dem Kalender von Yahoo Finance. Bestätigt sind dort meist nur die nächsten Wochen. Fehlt ein Termin, schätzt die Seite ihn aus dem Vorjahr und schreibt „voraussichtlich“ dazu. In meiner Prüfung lagen 72 % dieser Schätzungen höchstens einen Tag daneben, 94 % höchstens eine Woche. Vor einem Kauf zählt der Termin auf der Webseite der Firma.</p><p style="margin-top:12px">Der Alarm klingelt nur, solange diese Seite sichtbar ist. Wechselst du am iPhone die App oder geht das Display aus, hält iOS die Seite an. Beim Zurückkehren lädt sie die fehlenden Kurse nach und meldet verpasste Signale, die noch gelten. Mitteilungen bei geschlossener App, wie im Beitrag, brauchen einen Server.</p><p style="margin-top:10px">Diese Seite hat Claude gebaut, ein KI-Modell von Anthropic. Anthropic ist hier selbst als Aktie ANT vertreten. Die Regel rechnet für ANT genau wie für alle anderen.</p></div></div>
   <ul class="src" id="sl"></ul>
